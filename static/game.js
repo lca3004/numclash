@@ -1,0 +1,1829 @@
+(() => {
+  const TILE_SIZE = 44;
+  const MAX_HAND_SIZE = 12;
+  const PLAYER_RADIUS = 12;
+  const PLAYER_SPEED = 185;
+  const MAX_PLAYER_HEARTS = 3;
+
+  const keysHeld = new Set();
+  const joystickVec = { x: 0, y: 0 };
+
+  const SHIRT_COLORS = {
+    blue: "#2563eb",
+    red: "#dc2626",
+    green: "#16a34a",
+    purple: "#9333ea",
+  };
+
+  const WILD_CREATURES = [
+    { name: "🌿 גבעולון (פרא)", element: "עשב", color: "#22c55e", max_hearts: 2, difficulty: 1 },
+    { name: "🦊 שועלי (פרא)", element: "אש", color: "#f97316", max_hearts: 2, difficulty: 1 },
+    { name: "🐝 דבשון (פרא)", element: "ברק", color: "#eab308", max_hearts: 3, difficulty: 1 },
+    { name: "🦋 פרפרון (פרא)", element: "רוח", color: "#38bdf8", max_hearts: 2, difficulty: 1 },
+  ];
+
+  const COSMETIC_CATALOG = {
+    shirt_blue: { name: "👕 חולצה כחולה", slot: "shirt", val: "blue" },
+    shirt_red: { name: "👕 חולצה אדומה", slot: "shirt", val: "red" },
+    shirt_green: { name: "👕 חולצה ירוקה", slot: "shirt", val: "green" },
+    shirt_purple: { name: "👕 חולצה סגולה", slot: "shirt", val: "purple" },
+    hat_cap: { name: "🧢 כובע מאמן", slot: "hat", val: "cap" },
+    hat_glasses: { name: "🕶️ משקפי שמש", slot: "hat", val: "glasses" },
+    hat_wizard: { name: "🧙 כובע קוסם", slot: "hat", val: "wizard" },
+    hat_ears: { name: "🐰 אוזניים חמודות", slot: "hat", val: "ears" },
+    hat_crown: { name: "👑 כתר זהב", slot: "hat", val: "crown" },
+    skin_none: { name: "🧑 מראה רגיל", slot: "skin", val: "none" },
+    skin_knight: { name: "🛡️ אביר זהב", slot: "skin", val: "knight" },
+    skin_ninja: { name: "🥷 נינג'ה סגול", slot: "skin", val: "ninja" },
+    skin_astro: { name: "👩‍🚀 אסטרונאוט חלל", slot: "skin", val: "astro" },
+  };
+
+  const ACHIEVEMENTS = [
+    { id: "first_capture", title: "🐣 צעד ראשון", desc: "לכידת היצור הראשון במפה" },
+    { id: "three_captures", title: "⚔️ לוחם אמיץ", desc: "לכידת 3 יצורים שונים" },
+    { id: "five_captures", title: "🛡️ פותח השערים", desc: "הבסת 5 יצורים ופתיחת הבוס" },
+    { id: "boss_slayer", title: "👑 קוטל הבוס", desc: "הבסת הבוס האגדי מגה-קלקול" },
+    { id: "clean_battle", title: "💎 ניצחון נקי", desc: "ניצחון בקרב בלי לאבד אף לב" },
+    { id: "perfect_chest", title: "🧮 אלוף התיבה", desc: "השלמת תיבה (3 ברצף) בלי טעות" },
+    { id: "four_chests", title: "📚 חוקר הלוח", desc: "פתיחת 4 תיבות תרגול שונות" },
+    { id: "all_chests", title: "🎓 פרופסור לכפל", desc: "פתיחת כל 8 התיבות במפה" },
+    { id: "paren_master", title: "🧠 גאון הסוגריים", desc: "פגיעה ביצור עם סוגריים ( )" },
+    { id: "combo_5", title: "🔥 בלתי עציר", desc: "רצף של 5 פגיעות מדויקות" },
+    { id: "combo_10", title: "⚡ ברק מחשבתי", desc: "רצף של 10 פגיעות מדויקות" },
+    { id: "use_joker", title: "🃏 קוסם הג'וקר", desc: "שימוש בקלף ג'וקר בקרב" },
+    { id: "use_double", title: "💥 מכה כפולה", desc: "הורדת 2 לבבות במכה עם ⚡×2" },
+    { id: "use_reroll", title: "🔄 משנה גורל", desc: "שימוש בקלף רענון מטרה" },
+    { id: "rich_150", title: "💰 חוסך זהב", desc: "צבירת 150 מטבעות במקביל" },
+    { id: "buy_cosmetic", title: "👕 סטייליסט", desc: "רכישת פריט אופנה/אקססורי בחנות" },
+    { id: "buy_two_skins", title: "👑 מלך האופנה", desc: "רכישת 2 סקינים מלאים בחנות" },
+    { id: "grass_first", title: "🍀 הפתעה בדשא", desc: "מציאת אוצר ראשון בדשא הגבוה" },
+    { id: "grass_five", title: "🗺️ מגלה ארצות", desc: "מציאת 5 הפתעות בדשא הגבוה" },
+    { id: "score_1000", title: "🌟 אגדת MathMon", desc: "הגעה ל-1,000 נקודות ניקוד" },
+  ];
+
+  const state = {
+    user: null,
+    gradeLevel: "3-4",
+    muted: false,
+    worldMap: [],
+    creatures: [],
+    chests: [],
+    stations: [],
+    player: { x: 66, y: 66, facing: "down", hearts: MAX_PLAYER_HEARTS, walkPhase: 0, isMoving: false },
+    avatar: { shirt: "blue", hat: "cap", skin: "none", owned: ["shirt_blue", "hat_cap", "skin_none"] },
+    achievements: new Set(),
+    openedChestIds: new Set(),
+    grassDistance: 0,
+    grassFinds: 0,
+    grassCoinsSinceBattle: 0,
+    wildGrassDistance: 0,
+    lastGrassCoinTile: null,
+    chestMistakeInCurrent: false,
+    battleTookDamage: false,
+    floatingTexts: [], // {text, x, y, life, color}
+    battleCooldownUntil: 0,
+    hudCoinTimer: null,
+    lastTriggeredTile: null,
+    hand: [],
+    coins: 0,
+    combo: 0,
+    score: 0,
+    capturedCount: 0,
+    defeatedRegularCount: 0,
+    bossUnlocked: false,
+    playSeconds: 0,
+    pendingHeartbeatSeconds: 0,
+    mode: "AUTH",
+    activeChest: null,
+    chestQuestions: [],
+    chestIndex: 0,
+    activeCreature: null,
+    battleTarget: 0,
+    battleHint: "",
+    exprTokens: [],
+    usedCardIds: new Set(),
+    pendingJokerCard: null,
+  };
+
+  let timerInterval = null;
+  let lastFrameTime = performance.now();
+  let audioCtx = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  // =========================================================
+  // מנוע סאונד רב-שכבתי (Web Audio API)
+  // =========================================================
+
+  function getAudioCtx() {
+    if (state.muted) return null;
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      audioCtx = new Ctx();
+    }
+    return audioCtx;
+  }
+
+  function playNote(freq, startDelay, duration, type = "triangle", vol = 0.08) {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    try {
+      const t = ctx.currentTime + startDelay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(vol, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + duration + 0.02);
+    } catch (_) {}
+  }
+
+  function playCoinSfx() {
+    playNote(987.77, 0, 0.09, "sine", 0.08);
+    playNote(1318.51, 0.07, 0.22, "sine", 0.09);
+  }
+
+  function playSuccessSfx() {
+    playNote(523.25, 0, 0.12, "triangle", 0.09);
+    playNote(659.25, 0.08, 0.12, "triangle", 0.09);
+    playNote(783.99, 0.16, 0.24, "triangle", 0.1);
+  }
+
+  function playAchievementSfx() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      playNote(f, i * 0.07, 0.25, "sine", 0.08);
+    });
+  }
+
+  function playErrorSfx() {
+    playNote(260, 0, 0.14, "sawtooth", 0.06);
+    playNote(190, 0.1, 0.2, "sawtooth", 0.06);
+  }
+
+  function playBossUnlockSfx() {
+    playNote(220, 0, 0.22, "sawtooth", 0.07);
+    playNote(277.18, 0.15, 0.22, "triangle", 0.08);
+    playNote(329.63, 0.3, 0.22, "triangle", 0.09);
+    playNote(440, 0.45, 0.38, "triangle", 0.11);
+  }
+
+  // =========================================================
+  // עזרי API, התראות צפות והישגים
+  // =========================================================
+
+  async function api(url, method = "GET", body = null) {
+    const opts = { method, headers: {} };
+    if (body !== null) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(url, opts);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "שגיאת שרת");
+    return data;
+  }
+
+  function formatTime(totalSec) {
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  function showToast(text) {
+    const container = $("toast-container");
+    const div = document.createElement("div");
+    div.className = "toast-item";
+    div.textContent = text;
+    container.appendChild(div);
+    setTimeout(() => div.remove(), 3300);
+  }
+
+  function awardCoins(amount, x = state.player.x, y = state.player.y) {
+    if (amount <= 0) return;
+    state.coins += amount;
+    playCoinSfx();
+    const stackOffset = Math.min(state.floatingTexts.length, 4) * 20;
+    state.floatingTexts.push({
+      text: `+${amount}🪙`,
+      x,
+      y: y - 18 - stackOffset,
+      life: 1.5,
+      color: "#facc15",
+    });
+
+    const pop = $("hud-coin-pop");
+    if (pop) {
+      pop.textContent = `+${amount}🪙`;
+      pop.classList.add("show");
+      if (state.hudCoinTimer) clearTimeout(state.hudCoinTimer);
+      state.hudCoinTimer = setTimeout(() => pop.classList.remove("show"), 1400);
+    }
+
+    if (state.coins >= 150) unlockAchievement("rich_150");
+    updateHud();
+  }
+
+  function addScore(points) {
+    state.score += points;
+    if (state.score >= 1000) unlockAchievement("score_1000");
+  }
+
+  async function unlockAchievement(id) {
+    if (state.achievements.has(id)) return;
+    state.achievements.add(id);
+    const ach = ACHIEVEMENTS.find((a) => a.id === id);
+    if (ach) {
+      playAchievementSfx();
+      showToast(`🎖️ הישג חדש נפתח: ${ach.title}`);
+    }
+    if (state.user && state.user.role !== "guest") {
+      try {
+        await api("/api/achievements/save", "POST", { achievements: [...state.achievements] });
+      } catch (_) {}
+    }
+  }
+
+  async function saveAvatarToServer() {
+    if (state.user && state.user.role !== "guest") {
+      try {
+        await api("/api/avatar/save", "POST", { avatar: state.avatar });
+      } catch (_) {}
+    }
+  }
+
+  function showAuthError(msg) {
+    const el = $("auth-error");
+    el.textContent = msg;
+    el.classList.remove("hidden");
+  }
+
+  function hideAuthError() {
+    $("auth-error").classList.add("hidden");
+  }
+
+  // =========================================================
+  // ג'ויסטיק אנלוגי 360°
+  // =========================================================
+
+  function resetJoystick() {
+    joystickVec.x = 0;
+    joystickVec.y = 0;
+    const knob = $("joystick-knob");
+    if (knob) {
+      knob.style.left = "50%";
+      knob.style.top = "50%";
+    }
+  }
+
+  function initJoystick() {
+    const base = $("joystick-base");
+    const knob = $("joystick-knob");
+    if (!base || !knob) return;
+    let activePointerId = null;
+
+    const updateFromPointer = (clientX, clientY) => {
+      const rect = base.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxDist = rect.width * 0.36;
+
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxDist) {
+        dx = (dx / dist) * maxDist;
+        dy = (dy / dist) * maxDist;
+      }
+
+      knob.style.left = `${50 + (dx / rect.width) * 100}%`;
+      knob.style.top = `${50 + (dy / rect.height) * 100}%`;
+
+      const nx = dx / maxDist;
+      const ny = dy / maxDist;
+      if (Math.hypot(nx, ny) < 0.12) {
+        joystickVec.x = 0;
+        joystickVec.y = 0;
+      } else {
+        joystickVec.x = nx;
+        joystickVec.y = ny;
+      }
+    };
+
+    base.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      activePointerId = e.pointerId;
+      base.setPointerCapture(e.pointerId);
+      updateFromPointer(e.clientX, e.clientY);
+    });
+    base.addEventListener("pointermove", (e) => {
+      if (activePointerId !== e.pointerId) return;
+      e.preventDefault();
+      updateFromPointer(e.clientX, e.clientY);
+    });
+    const release = (e) => {
+      if (activePointerId !== e.pointerId) return;
+      activePointerId = null;
+      resetJoystick();
+    };
+    base.addEventListener("pointerup", release);
+    base.addEventListener("pointercancel", release);
+  }
+
+  // =========================================================
+  // התחברות, הרשמה ואורח
+  // =========================================================
+
+  async function enterGameWithUser(user) {
+    state.user = user;
+    state.playSeconds = user.play_time_seconds || 0;
+    state.achievements = new Set(user.achievements || []);
+    const av = user.avatar || {};
+    state.avatar = {
+      shirt: av.shirt || "blue",
+      hat: av.hat || "cap",
+      skin: av.skin || "none",
+      owned: Array.isArray(av.owned) ? [...new Set(["shirt_blue", "hat_cap", "skin_none", ...av.owned])] : ["shirt_blue", "hat_cap", "skin_none"],
+    };
+
+    state.gradeLevel = $("grade-select").value || "3-4";
+    $("hud-grade-select").value = state.gradeLevel;
+
+    $("auth-screen").classList.add("hidden");
+    $("game-screen").classList.remove("hidden");
+
+    const roleMap = { child: "ילד", admin: "מנהל (Admin)", guest: "אורח" };
+    $("hud-username").textContent = user.username;
+    $("hud-role").textContent = roleMap[user.role] || user.role;
+
+    if (user.role === "admin") $("admin-btn").classList.remove("hidden");
+    else $("admin-btn").classList.add("hidden");
+
+    await startNewGame();
+    startPlayTimer();
+  }
+
+  async function startNewGame() {
+    const data = await api("/api/game/start", "POST");
+    state.worldMap = data.world_map;
+    state.creatures = data.creatures.map((c, idx) => ({
+      ...c,
+      homeX: c.col * TILE_SIZE + TILE_SIZE / 2,
+      homeY: c.row * TILE_SIZE + TILE_SIZE / 2,
+      x: c.col * TILE_SIZE + TILE_SIZE / 2,
+      y: c.row * TILE_SIZE + TILE_SIZE / 2,
+      dirX: idx % 2 === 0 ? 1 : 0,
+      dirY: idx % 2 === 1 ? 1 : 0,
+      current_hearts: c.max_hearts,
+      defeated: false,
+    }));
+    state.chests = data.chests.map((ch) => ({ ...ch, opened: false, cooldown: 0 }));
+    state.stations = data.stations || [];
+    state.player = {
+      x: 1 * TILE_SIZE + TILE_SIZE / 2,
+      y: 1 * TILE_SIZE + TILE_SIZE / 2,
+      facing: "down",
+      hearts: MAX_PLAYER_HEARTS,
+      walkPhase: 0,
+      isMoving: false,
+    };
+    state.lastTriggeredTile = null;
+    state.openedChestIds = new Set();
+    state.grassDistance = 0;
+    state.grassFinds = 0;
+    state.grassCoinsSinceBattle = 0;
+    state.wildGrassDistance = 0;
+    state.lastGrassCoinTile = null;
+    state.floatingTexts = [];
+    state.hand = data.starter_cards.map((c, i) => ({
+      id: `init_${Date.now()}_${i}`,
+      type: c.type,
+      value: c.value,
+      label: c.label,
+    }));
+    state.coins = 20;
+    state.combo = 0;
+    state.score = 0;
+    state.capturedCount = 0;
+    state.defeatedRegularCount = 0;
+    state.bossUnlocked = false;
+    state.mode = "MAP";
+    keysHeld.clear();
+    resetJoystick();
+    $("hud-games").textContent = data.games_played;
+    $("status-banner").textContent = "הביסו 5 יצורים שונים במפה כדי לזמן את הבוס האגדי! (0/5)";
+    updateHud();
+    renderMap(performance.now());
+  }
+
+  function startPlayTimer() {
+    if (timerInterval) clearInterval(timerInterval);
+    timerInterval = setInterval(async () => {
+      if (!state.user) return;
+      state.playSeconds += 1;
+      state.pendingHeartbeatSeconds += 1;
+      $("hud-time").textContent = formatTime(state.playSeconds);
+
+      if (state.pendingHeartbeatSeconds >= 10) {
+        const toSend = state.pendingHeartbeatSeconds;
+        state.pendingHeartbeatSeconds = 0;
+        try { await api("/api/heartbeat", "POST", { seconds: toSend }); } catch (_) {}
+      }
+    }, 1000);
+  }
+
+  function updateHud() {
+    $("hud-player-hearts").textContent = "❤️".repeat(state.player.hearts) + "🤍".repeat(Math.max(0, MAX_PLAYER_HEARTS - state.player.hearts));
+    $("hud-coins").textContent = state.coins;
+    $("hud-combo").textContent = state.combo;
+    $("hud-time").textContent = formatTime(state.playSeconds);
+    $("hud-captured").textContent = `${state.capturedCount}/${state.creatures.length}`;
+    $("hand-count").textContent = state.hand.length;
+
+    const grid = $("hand-preview");
+    grid.innerHTML = "";
+    if (state.hand.length === 0) {
+      grid.innerHTML = `<span style="color:#ef4444">אין קלפים! גשו לתיבת תרגול.</span>`;
+      return;
+    }
+    state.hand.forEach((c) => {
+      const div = document.createElement("div");
+      div.className = `card-chip card-${c.type}`;
+      div.textContent = c.label;
+      grid.appendChild(div);
+    });
+  }
+
+  // =========================================================
+  // תנועה, יצורים נעים, הפתעות בדשא וגרפיקה משופרת
+  // =========================================================
+
+  function isBlockedAt(px, py) {
+    const corners = [
+      [px - PLAYER_RADIUS, py - PLAYER_RADIUS],
+      [px + PLAYER_RADIUS, py - PLAYER_RADIUS],
+      [px - PLAYER_RADIUS, py + PLAYER_RADIUS],
+      [px + PLAYER_RADIUS, py + PLAYER_RADIUS],
+    ];
+    for (const [cx, cy] of corners) {
+      const col = Math.floor(cx / TILE_SIZE);
+      const row = Math.floor(cy / TILE_SIZE);
+      if (row < 0 || row >= state.worldMap.length || col < 0 || col >= state.worldMap[0].length) return true;
+      const tile = state.worldMap[row][col];
+      if (tile === 1 || tile === 3) return true;
+    }
+    return false;
+  }
+
+  function updateCreatures(dt) {
+    const speed = 26;
+    state.creatures.forEach((cr) => {
+      if (cr.defeated || cr.is_boss) return;
+      if (cr.is_boss && !state.bossUnlocked) return;
+
+      const nx = cr.x + cr.dirX * speed * dt;
+      const ny = cr.y + cr.dirY * speed * dt;
+      const distHome = Math.hypot(nx - cr.homeX, ny - cr.homeY);
+
+      if (distHome > 34 || isBlockedAt(nx, ny)) {
+        cr.dirX = -cr.dirX;
+        cr.dirY = -cr.dirY;
+      } else {
+        cr.x = nx;
+        cr.y = ny;
+      }
+    });
+  }
+
+  function gameLoop(now) {
+    const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+
+    if (state.mode === "MAP" && state.worldMap.length > 0) {
+      updateCreatures(dt);
+
+      // עדכון טקסטים צפים (+מטבעות)
+      state.floatingTexts.forEach((ft) => {
+        ft.y -= 28 * dt;
+        ft.life -= dt;
+      });
+      state.floatingTexts = state.floatingTexts.filter((ft) => ft.life > 0);
+
+      let vx = joystickVec.x;
+      let vy = joystickVec.y;
+      if (keysHeld.has("up")) vy -= 1;
+      if (keysHeld.has("down")) vy += 1;
+      if (keysHeld.has("left")) vx -= 1;
+      if (keysHeld.has("right")) vx += 1;
+
+      const mag = Math.hypot(vx, vy);
+      if (mag > 0.05) {
+        state.player.isMoving = true;
+        state.player.walkPhase += dt * 12;
+
+        const speedFactor = Math.min(1, mag);
+        const moveX = (vx / mag) * PLAYER_SPEED * speedFactor * dt;
+        const moveY = (vy / mag) * PLAYER_SPEED * speedFactor * dt;
+
+        if (Math.abs(moveX) > Math.abs(moveY)) state.player.facing = moveX > 0 ? "right" : "left";
+        else if (moveY !== 0) state.player.facing = moveY > 0 ? "down" : "up";
+
+        const prevRow = Math.floor(state.player.y / TILE_SIZE);
+        const prevCol = Math.floor(state.player.x / TILE_SIZE);
+
+        const oldX = state.player.x;
+        const oldY = state.player.y;
+        if (!isBlockedAt(state.player.x + moveX, state.player.y)) state.player.x += moveX;
+        if (!isBlockedAt(state.player.x, state.player.y + moveY)) state.player.y += moveY;
+
+        const stepDist = Math.hypot(state.player.x - oldX, state.player.y - oldY);
+        const newRow = Math.floor(state.player.y / TILE_SIZE);
+        const newCol = Math.floor(state.player.x / TILE_SIZE);
+
+        // הפתעות בדשא הגבוה: מטבעות (עד פעמיים בין קרבות) + יצורי פרא!
+        const curGrassTile = `${newRow},${newCol}`;
+        if (state.worldMap[newRow] && state.worldMap[newRow][newCol] === 2) {
+          if (state.grassCoinsSinceBattle < 2 && curGrassTile !== state.lastGrassCoinTile) {
+            state.grassDistance += stepDist;
+            if (state.grassDistance >= 170) {
+              state.grassDistance = 0;
+              state.grassCoinsSinceBattle += 1;
+              state.lastGrassCoinTile = curGrassTile;
+              const bonus = [10, 15, 20][Math.floor(Math.random() * 3)];
+              state.grassFinds += 1;
+              awardCoins(bonus, state.player.x, state.player.y);
+              $("status-banner").textContent = `🍀 +${bonus}🪙 (${state.grassCoinsSinceBattle}/2)`;
+              unlockAchievement("grass_first");
+              if (state.grassFinds >= 5) unlockAchievement("grass_five");
+            }
+          }
+
+          if (now >= state.battleCooldownUntil) {
+            state.wildGrassDistance += stepDist;
+            if (state.wildGrassDistance >= 230) {
+              state.wildGrassDistance = 0;
+              const attackCards = state.hand.filter((card) => card.type !== "reroll");
+              if (attackCards.length >= 2) {
+                const tpl = WILD_CREATURES[Math.floor(Math.random() * WILD_CREATURES.length)];
+                const wildCr = {
+                  id: `wild_${Date.now()}`,
+                  name: tpl.name,
+                  element: tpl.element,
+                  color: tpl.color,
+                  max_hearts: tpl.max_hearts,
+                  current_hearts: tpl.max_hearts,
+                  difficulty: tpl.difficulty,
+                  is_boss: false,
+                  is_wild: true,
+                  x: state.player.x,
+                  y: state.player.y,
+                  defeated: false,
+                };
+                keysHeld.clear();
+                resetJoystick();
+                playBossUnlockSfx();
+                $("status-banner").textContent = `🌿 ${wildCr.name} קפץ מהדשא!`;
+                openBattleModal(wildCr);
+              }
+            }
+          }
+        }
+
+        if (newRow !== prevRow || newCol !== prevCol) {
+          state.chests.forEach((ch) => {
+            if (ch.opened) {
+              ch.cooldown -= 1;
+              if (ch.cooldown <= 0) ch.opened = false;
+            }
+          });
+        }
+
+        const tileKey = `${newRow},${newCol}`;
+        if (state.lastTriggeredTile !== tileKey) {
+          state.lastTriggeredTile = null;
+          checkTileInteraction(newRow, newCol, tileKey);
+        }
+      } else {
+        state.player.isMoving = false;
+      }
+
+      // בדיקת מגע עם יצור נע (מרחק פיקסלים, עם השהיה אחרי בריחה)
+      const hitCreature = now >= state.battleCooldownUntil
+        ? state.creatures.find(
+            (cr) => !cr.defeated && (!cr.is_boss || state.bossUnlocked) && Math.hypot(cr.x - state.player.x, cr.y - state.player.y) < 26
+          )
+        : null;
+      if (hitCreature) {
+        const attackableCards = state.hand.filter((card) => card.type !== "reroll");
+        if (attackableCards.length >= 2) {
+          keysHeld.clear();
+          resetJoystick();
+          openBattleModal(hitCreature);
+        } else {
+          $("status-banner").textContent = `נתקלת ב-${hitCreature.name}, אבל צריך לפחות 2 קלפי תקיפה! גש לתיבת תרגול.`;
+        }
+      }
+
+      renderMap(now);
+    }
+
+    requestAnimationFrame(gameLoop);
+  }
+
+  function drawPlayerAvatar(ctx, px, py, now, avatarOverride = state.avatar, isMovingOverride = state.player.isMoving) {
+    const bob = isMovingOverride ? Math.sin(state.player.walkPhase) * 2.5 : 0;
+    const legOff = isMovingOverride ? Math.sin(state.player.walkPhase) * 4 : 0;
+
+    // צל רך
+    ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
+    ctx.beginPath();
+    ctx.ellipse(px, py + 16, 12, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // רגליים באנימציית הליכה
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(px - 7, py + 9 + legOff * 0.4, 5, 7);
+    ctx.fillRect(px + 2, py + 9 - legOff * 0.4, 5, 7);
+
+    const skin = avatarOverride.skin;
+    let bodyColor = SHIRT_COLORS[avatarOverride.shirt] || "#2563eb";
+    if (skin === "knight") bodyColor = "#eab308";
+    else if (skin === "ninja") bodyColor = "#4c1d95";
+    else if (skin === "astro") bodyColor = "#e2e8f0";
+
+    // גוף / חולצה
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath();
+    ctx.arc(px, py + 5 + bob, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // ראש
+    ctx.fillStyle = skin === "ninja" ? "#312e81" : "#fde68a";
+    ctx.beginPath();
+    ctx.arc(px, py - 7 + bob, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // עיניים
+    ctx.fillStyle = skin === "knight" ? "#0f172a" : "#0f172a";
+    ctx.beginPath();
+    ctx.arc(px - 3.5, py - 7 + bob, 1.6, 0, Math.PI * 2);
+    ctx.arc(px + 3.5, py - 7 + bob, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // סקין מלא או כובע/אקססורי
+    if (skin === "astro") {
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(px, py - 7 + bob, 13, 0, Math.PI * 2);
+      ctx.stroke();
+      return;
+    }
+    if (skin === "knight") {
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(px - 9, py - 18 + bob, 18, 6);
+      return;
+    }
+    if (skin === "ninja") {
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(px - 10, py - 12 + bob, 20, 4);
+      return;
+    }
+
+    const hat = avatarOverride.hat;
+    if (hat === "cap") {
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.arc(px, py - 10 + bob, 10, Math.PI, 0);
+      ctx.fill();
+    } else if (hat === "glasses") {
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(px - 8, py - 9 + bob, 6, 4);
+      ctx.fillRect(px + 2, py - 9 + bob, 6, 4);
+      ctx.fillRect(px - 2, py - 8 + bob, 4, 2);
+    } else if (hat === "wizard") {
+      ctx.fillStyle = "#7c3aed";
+      ctx.beginPath();
+      ctx.moveTo(px - 11, py - 13 + bob);
+      ctx.lineTo(px, py - 27 + bob);
+      ctx.lineTo(px + 11, py - 13 + bob);
+      ctx.closePath();
+      ctx.fill();
+    } else if (hat === "ears") {
+      ctx.fillStyle = "#f472b6";
+      ctx.beginPath();
+      ctx.ellipse(px - 6, py - 19 + bob, 3, 7, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(px + 6, py - 19 + bob, 3, 7, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (hat === "crown") {
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.moveTo(px - 8, py - 14 + bob);
+      ctx.lineTo(px - 8, py - 21 + bob);
+      ctx.lineTo(px - 3, py - 17 + bob);
+      ctx.lineTo(px, py - 23 + bob);
+      ctx.lineTo(px + 3, py - 17 + bob);
+      ctx.lineTo(px + 8, py - 21 + bob);
+      ctx.lineTo(px + 8, py - 14 + bob);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  function renderMap(now = performance.now()) {
+    const canvas = $("map-canvas");
+    if (!canvas || state.worldMap.length === 0) return;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const rows = state.worldMap.length;
+    const cols = state.worldMap[0].length;
+    const pulse = Math.sin(now / 350) * 2.5;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const t = state.worldMap[r][c];
+        const x = c * TILE_SIZE;
+        const y = r * TILE_SIZE;
+
+        if (t === 0) {
+          ctx.fillStyle = (r + c) % 2 === 0 ? "#d9f99d" : "#ecfccb";
+          ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          if ((r * 7 + c * 13) % 11 === 0) {
+            ctx.fillStyle = "#bef264";
+            ctx.beginPath();
+            ctx.arc(x + 12, y + 32, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (t === 1) {
+          ctx.fillStyle = "#65a30d";
+          ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          ctx.fillStyle = "rgba(15, 23, 42, 0.25)";
+          ctx.beginPath();
+          ctx.ellipse(x + 22, y + 38, 13, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#78350f";
+          ctx.fillRect(x + 18, y + 30, 8, 10);
+          ctx.fillStyle = "#365314";
+          ctx.beginPath();
+          ctx.arc(x + 22, y + 18, 16, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#4d7c0f";
+          ctx.beginPath();
+          ctx.arc(x + 19, y + 15, 10, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (t === 2) {
+          ctx.fillStyle = "#4ade80";
+          ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          ctx.strokeStyle = "#15803d";
+          ctx.lineWidth = 2;
+          [11, 22, 33].forEach((ox) => {
+            ctx.beginPath();
+            ctx.moveTo(x + ox, y + 38);
+            ctx.lineTo(x + ox + 3, y + 13);
+            ctx.stroke();
+          });
+          if ((r + c) % 3 === 0) {
+            ctx.fillStyle = "#fde047";
+            ctx.beginPath();
+            ctx.arc(x + 29, y + 26, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (t === 3) {
+          ctx.fillStyle = "#0ea5e9";
+          ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          const waveOff = Math.sin(now / 450 + c) * 3;
+          ctx.strokeStyle = "#bae6fd";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(x + 14, y + 20 + waveOff, 6, 0, Math.PI);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x + 30, y + 28 - waveOff, 6, 0, Math.PI);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // תחנות (חנות + ריפוי) עם הילה
+    state.stations.forEach((st) => {
+      const cx = st.col * TILE_SIZE + TILE_SIZE / 2;
+      const cy = st.row * TILE_SIZE + TILE_SIZE / 2;
+      ctx.strokeStyle = st.kind === "shop" ? "rgba(250, 204, 21, 0.55)" : "rgba(244, 63, 94, 0.55)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 20 + pulse * 0.6, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = st.kind === "shop" ? "#7c3aed" : "#e11d48";
+      ctx.fillRect(cx - 16, cy - 14, 32, 28);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx - 16, cy - 14, 32, 28);
+      ctx.fillStyle = "white";
+      ctx.font = "bold 11px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText(st.kind === "shop" ? "חנות" : "ריפוי", cx, cy + 4);
+    });
+
+    // תיבות תרגול
+    state.chests.forEach((ch) => {
+      const cx = ch.col * TILE_SIZE + TILE_SIZE / 2;
+      const cy = ch.row * TILE_SIZE + TILE_SIZE / 2;
+      if (!ch.opened) {
+        ctx.fillStyle = "rgba(250, 204, 21, 0.25)";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 19 + pulse * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = ch.opened ? "#94a3b8" : "#d97706";
+      ctx.fillRect(cx - 14, cy - 10, 28, 22);
+      ctx.fillStyle = ch.opened ? "#cbd5e1" : "#f59e0b";
+      ctx.fillRect(cx - 16, cy - 14, 32, 8);
+      ctx.fillStyle = "white";
+      ctx.font = "bold 11px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText(`×${ch.column}`, cx, cy + 7);
+    });
+
+    // יצורים מפורטים
+    state.creatures.forEach((cr) => {
+      if (cr.defeated) return;
+      if (cr.is_boss && !state.bossUnlocked) return;
+
+      const cx = cr.x;
+      const cy = cr.y;
+
+      ctx.fillStyle = "rgba(15, 23, 42, 0.3)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 16, 13, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (cr.is_boss) {
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy + 2, 20 + pulse * 0.7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // אוזניים / קרניים לפי אלמנט
+      ctx.fillStyle = cr.color;
+      ctx.beginPath();
+      ctx.arc(cx - 12, cy - 10, 6, 0, Math.PI * 2);
+      ctx.arc(cx + 12, cy - 10, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy + 2, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = "white";
+      ctx.beginPath();
+      ctx.arc(cx - 5, cy - 1, 3.2, 0, Math.PI * 2);
+      ctx.arc(cx + 5, cy - 1, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(cx - 5, cy - 1, 1.5, 0, Math.PI * 2);
+      ctx.arc(cx + 5, cy - 1, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = cr.is_boss ? "#7e22ce" : "#dc2626";
+      ctx.font = "bold 11px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText(cr.is_boss ? `👑♥${cr.current_hearts}` : `♥${cr.current_hearts}`, cx, cy - 17);
+    });
+
+    // דמות השחקן
+    drawPlayerAvatar(ctx, state.player.x, state.player.y, now);
+
+    // טקסטים צפים של רווח מטבעות
+    state.floatingTexts.forEach((ft) => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, ft.life));
+      ctx.font = "bold 16px Arial";
+      ctx.textAlign = "center";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 3;
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    });
+  }
+
+  async function checkTileInteraction(r, c, tileKey) {
+    const station = state.stations.find((s) => s.row === r && s.col === c);
+    if (station) {
+      state.lastTriggeredTile = tileKey;
+      keysHeld.clear();
+      resetJoystick();
+      if (station.kind === "heal") {
+        state.player.hearts = MAX_PLAYER_HEARTS;
+        playSuccessSfx();
+        $("status-banner").textContent = "התרפאת בתחנת הריפוי! יש לך שוב 3 לבבות הגנה מלאים.";
+        updateHud();
+        return;
+      }
+      if (station.kind === "shop") {
+        openShopModal();
+        return;
+      }
+    }
+
+    const chest = state.chests.find((ch) => ch.row === r && ch.col === c);
+    if (chest) {
+      state.lastTriggeredTile = tileKey;
+      keysHeld.clear();
+      resetJoystick();
+      if (chest.opened) {
+        $("status-banner").textContent = `תיבת ה-×${chest.column} נפתחה לאחרונה. תיטען בעוד ${chest.cooldown} צעדים.`;
+        return;
+      }
+      await openChestModal(chest);
+    }
+  }
+
+  // =========================================================
+  // אתגר תיבת כפל / תרגול (עם מעקב סטטיסטיקה ל-Admin)
+  // =========================================================
+
+  async function openChestModal(chest) {
+    state.mode = "CHEST";
+    state.activeChest = chest;
+    state.chestMistakeInCurrent = false;
+    const data = await api("/api/chest/questions", "POST", {
+      column: chest.column,
+      grade_level: state.gradeLevel,
+    });
+    state.chestQuestions = data.questions;
+    state.chestIndex = 0;
+
+    $("chest-title").textContent = `תיבת תרגול — בסיס ${chest.column}`;
+    $("chest-feedback").textContent = "";
+    $("chest-answer").value = "";
+    renderChestQuestion();
+    $("chest-modal").classList.remove("hidden");
+    $("chest-answer").focus();
+  }
+
+  function renderChestQuestion() {
+    const q = state.chestQuestions[state.chestIndex];
+    $("chest-streak").textContent = [0, 1, 2].map((i) => (i < state.chestIndex ? "★" : "☆")).join(" ");
+    $("chest-question").textContent = q.prompt;
+  }
+
+  async function submitChestAnswer() {
+    const raw = $("chest-answer").value.trim();
+    if (!raw) return;
+    const ans = parseInt(raw, 10);
+    const q = state.chestQuestions[state.chestIndex];
+    const isCorrect = ans === q.answer;
+
+    // שמירת ניסיון לפי עמודה לניתוח בלוח Admin
+    if (state.user && state.user.role !== "guest") {
+      try {
+        await api("/api/stats/column", "POST", { column: state.activeChest.column, correct: isCorrect });
+      } catch (_) {}
+    }
+
+    if (isCorrect) {
+      state.chestIndex += 1;
+      addScore(20);
+
+      if (state.chestIndex >= 3) {
+        const reward = await api("/api/chest/reward", "POST", { column: state.activeChest.column });
+        reward.cards.forEach((c, idx) => {
+          if (state.hand.length < MAX_HAND_SIZE) {
+            state.hand.push({
+              id: `c_${Date.now()}_${idx}_${Math.random()}`,
+              type: c.type,
+              value: c.value,
+              label: c.label,
+            });
+          }
+        });
+        state.activeChest.opened = true;
+        state.activeChest.cooldown = 15;
+        state.openedChestIds.add(state.activeChest.id);
+        addScore(60);
+        awardCoins(20);
+        playSuccessSfx();
+
+        if (!state.chestMistakeInCurrent) unlockAchievement("perfect_chest");
+        if (state.openedChestIds.size >= 4) unlockAchievement("four_chests");
+        if (state.openedChestIds.size >= 8) unlockAchievement("all_chests");
+
+        $("chest-modal").classList.add("hidden");
+        state.mode = "MAP";
+        const labels = reward.cards.map((c) => c.label).join(", ");
+        $("status-banner").textContent = `מעולה! קיבלת קלפים: [${labels}] וגם 30🪙!`;
+        updateHud();
+        renderMap();
+        return;
+      }
+
+      awardCoins(5);
+      playSuccessSfx();
+      $("chest-feedback").style.color = "#22c55e";
+      $("chest-feedback").textContent = "נכון! ממשיכים ברצף (+5🪙)!";
+      $("chest-answer").value = "";
+      renderChestQuestion();
+    } else {
+      playErrorSfx();
+      state.chestMistakeInCurrent = true;
+      $("chest-feedback").style.color = "#ef4444";
+      $("chest-feedback").textContent = `אופס! התשובה הנכונה היא ${q.answer}. הרצף התאפס, נסה שוב!`;
+      const data = await api("/api/chest/questions", "POST", {
+        column: state.activeChest.column,
+        grade_level: state.gradeLevel,
+      });
+      state.chestQuestions = data.questions;
+      state.chestIndex = 0;
+      $("chest-answer").value = "";
+      renderChestQuestion();
+    }
+  }
+
+  // =========================================================
+  // קרב יצור (כולל סוגריים והישגים)
+  // =========================================================
+
+  async function openBattleModal(creature) {
+    state.mode = "BATTLE";
+    state.activeCreature = creature;
+    state.battleTookDamage = false;
+    $("joker-picker").classList.add("hidden");
+    await loadNextBattleTarget();
+    $("battle-feedback").textContent = "";
+    $("battle-modal").classList.remove("hidden");
+  }
+
+  function isBossFinalHeart() {
+    return state.activeCreature && state.activeCreature.is_boss && state.activeCreature.current_hearts === 1;
+  }
+
+  async function loadNextBattleTarget() {
+    const numericValues = state.hand
+      .filter((c) => c.value !== null && c.value !== undefined)
+      .map((c) => c.value);
+    const hasJoker = state.hand.some((c) => c.type === "joker");
+    const poolForTarget = hasJoker && numericValues.length < 3
+      ? [...numericValues, 2, 4, 5]
+      : numericValues;
+
+    const data = await api("/api/battle/target", "POST", {
+      hand: poolForTarget,
+      difficulty: state.activeCreature.difficulty,
+      grade_level: state.gradeLevel,
+      force_three_cards: isBossFinalHeart(),
+    });
+    state.battleTarget = data.target;
+    state.battleHint = data.hint;
+    state.exprTokens = [];
+    state.usedCardIds = new Set();
+    state.pendingJokerCard = null;
+    $("joker-picker").classList.add("hidden");
+    renderBattleUI();
+  }
+
+  function showJokerPicker(card) {
+    state.pendingJokerCard = card;
+    const numsDiv = $("joker-nums");
+    numsDiv.innerHTML = "";
+    for (let n = 1; n <= 10; n++) {
+      const btn = document.createElement("button");
+      btn.className = "joker-num-btn";
+      btn.textContent = String(n);
+      btn.addEventListener("click", () => {
+        state.exprTokens.push({ type: "card", value: String(n), cardId: card.id, isDouble: false, isJoker: true });
+        state.usedCardIds.add(card.id);
+        state.pendingJokerCard = null;
+        $("joker-picker").classList.add("hidden");
+        $("battle-feedback").textContent = "";
+        renderBattleUI();
+      });
+      numsDiv.appendChild(btn);
+    }
+    $("joker-picker").classList.remove("hidden");
+  }
+
+  function renderBattleUI() {
+    const cr = state.activeCreature;
+    $("battle-creature-name").textContent = `${cr.name} (${cr.element})`;
+    $("battle-hearts").textContent = "❤️ ".repeat(cr.current_hearts) + "🤍 ".repeat(Math.max(0, cr.max_hearts - cr.current_hearts));
+    $("battle-player-hearts").textContent = "ההגנה שלך: " + "❤️".repeat(state.player.hearts) + "🤍".repeat(Math.max(0, MAX_PLAYER_HEARTS - state.player.hearts));
+    $("battle-target").textContent = state.battleTarget;
+
+    if (isBossFinalHeart()) $("boss-rule-banner").classList.remove("hidden");
+    else $("boss-rule-banner").classList.add("hidden");
+
+    if (state.exprTokens.length === 0) $("battle-expr").textContent = "בחרו קלפים ופעולות...";
+    else $("battle-expr").textContent = state.exprTokens.map((t) => t.value).join(" ");
+
+    const handDiv = $("battle-hand");
+    handDiv.innerHTML = "";
+    state.hand.forEach((card) => {
+      const btn = document.createElement("button");
+      btn.className = `hand-btn card-${card.type}`;
+      btn.textContent = card.label;
+      btn.disabled = state.usedCardIds.has(card.id);
+      btn.addEventListener("click", async () => {
+        if (card.type === "reroll") {
+          state.hand = state.hand.filter((c) => c.id !== card.id);
+          unlockAchievement("use_reroll");
+          await loadNextBattleTarget();
+          $("battle-feedback").style.color = "#38bdf8";
+          $("battle-feedback").textContent = "קלף רענון הופעל! הנה מטרה חדשה.";
+          updateHud();
+          return;
+        }
+
+        const last = state.exprTokens[state.exprTokens.length - 1];
+        if (last && (last.type === "card" || last.value === ")")) {
+          $("battle-feedback").style.color = "#facc15";
+          $("battle-feedback").textContent = "יש לבחור פעולה (+, -, ×, ÷) לפני קלף נוסף.";
+          return;
+        }
+
+        if (card.type === "joker") {
+          showJokerPicker(card);
+          return;
+        }
+
+        state.exprTokens.push({
+          type: "card",
+          value: String(card.value),
+          cardId: card.id,
+          isDouble: card.type === "double_dmg",
+          isJoker: false,
+        });
+        state.usedCardIds.add(card.id);
+        $("battle-feedback").textContent = "";
+        renderBattleUI();
+      });
+      handDiv.appendChild(btn);
+    });
+  }
+
+  function triggerBattleShake() {
+    const box = $("battle-card-box");
+    box.classList.remove("shake-hit");
+    void box.offsetWidth;
+    box.classList.add("shake-hit");
+  }
+
+  async function attackCreature() {
+    if (state.exprTokens.length === 0) {
+      $("battle-feedback").style.color = "#ef4444";
+      $("battle-feedback").textContent = "בחרו קלפים ופעולות קודם!";
+      return;
+    }
+    const lastTok = state.exprTokens[state.exprTokens.length - 1];
+    if (lastTok.type === "op" && lastTok.value !== ")") {
+      $("battle-feedback").style.color = "#ef4444";
+      $("battle-feedback").textContent = "התרגיל לא הושלם!";
+      return;
+    }
+
+    const cardTokens = state.exprTokens.filter((t) => t.type === "card");
+    const usedIds = cardTokens.map((t) => t.cardId);
+    const attackableCount = state.hand.filter((c) => c.type !== "reroll").length;
+
+    const minRequired = (isBossFinalHeart() && attackableCount >= 3) ? 3 : 2;
+    if (usedIds.length < minRequired && attackableCount >= minRequired) {
+      $("battle-feedback").style.color = "#ef4444";
+      $("battle-feedback").textContent = minRequired === 3
+        ? "מכת סיום לבוס דורשת לפחות 3 קלפים!"
+        : "יש להשתמש בלפחות 2 קלפים כדי לתקוף!";
+      return;
+    }
+
+    const exprStr = state.exprTokens.map((t) => t.value).join(" ");
+    const cr = state.activeCreature;
+    const usedDouble = cardTokens.some((t) => t.isDouble);
+    const usedJoker = cardTokens.some((t) => t.isJoker);
+    const usedParens = state.exprTokens.some((t) => t.value === "(" || t.value === ")");
+
+    const damage = usedDouble ? 2 : 1;
+    const willDefeat = cr.current_hearts - damage <= 0;
+    const nextCaptured = willDefeat ? state.capturedCount + 1 : state.capturedCount;
+
+    const evalRes = await api("/api/battle/evaluate", "POST", {
+      expression: exprStr,
+      target: state.battleTarget,
+      defeated: willDefeat,
+      captured_count: nextCaptured,
+    });
+
+    if (!evalRes.valid) {
+      $("battle-feedback").style.color = "#ef4444";
+      $("battle-feedback").textContent = evalRes.error || "ביטוי לא חוקי.";
+      return;
+    }
+
+    if (evalRes.hit) {
+      playSuccessSfx();
+      triggerBattleShake();
+
+      if (usedJoker) unlockAchievement("use_joker");
+      if (usedDouble) unlockAchievement("use_double");
+      if (usedParens) unlockAchievement("paren_master");
+
+      const usedSet = new Set(usedIds);
+      state.hand = state.hand.filter((c) => !usedSet.has(c.id));
+      cr.current_hearts = Math.max(0, cr.current_hearts - damage);
+
+      state.combo += 1;
+      if (state.combo >= 5) unlockAchievement("combo_5");
+      if (state.combo >= 10) unlockAchievement("combo_10");
+
+      const comboBonus = state.combo >= 3 ? 20 : 0;
+      const earnedCoins = (damage === 2 ? 20 : 12) + comboBonus;
+      addScore((damage === 2 ? 90 : 50) + comboBonus);
+
+      if (cr.current_hearts <= 0) {
+        cr.defeated = true;
+        state.grassCoinsSinceBattle = 0;
+        state.lastGrassCoinTile = null;
+        state.capturedCount += 1;
+        if (!cr.is_boss && !cr.is_wild) state.defeatedRegularCount += 1;
+        if (cr.is_wild) state.battleCooldownUntil = performance.now() + 2000;
+        const winCoins = earnedCoins + (cr.is_boss ? 100 : 25);
+        addScore(cr.is_boss ? 300 : 100);
+        awardCoins(winCoins, cr.x, cr.y);
+
+        if (state.capturedCount >= 1) unlockAchievement("first_capture");
+        if (state.capturedCount >= 3) unlockAchievement("three_captures");
+        if (state.defeatedRegularCount >= 5) unlockAchievement("five_captures");
+        if (cr.is_boss) unlockAchievement("boss_slayer");
+        if (!state.battleTookDamage) unlockAchievement("clean_battle");
+
+        $("battle-modal").classList.add("hidden");
+        state.mode = "MAP";
+
+        if (!state.bossUnlocked && state.defeatedRegularCount >= 5) {
+          state.bossUnlocked = true;
+          playBossUnlockSfx();
+          $("status-banner").textContent = "👑 הבוס הופיע במפה!";
+        } else if (cr.is_boss) {
+          playBossUnlockSfx();
+          $("status-banner").textContent = "🏆 ניצחת את הבוס!";
+        } else if (cr.is_wild) {
+          $("status-banner").textContent = `🌿 ניצחת את ${cr.name} (+${winCoins}🪙)!`;
+        } else {
+          $("status-banner").textContent = `🎉 ${cr.name} (+${winCoins}🪙) | ${state.defeatedRegularCount}/5`;
+        }
+
+        updateHud();
+        renderMap();
+        return;
+      }
+
+      awardCoins(earnedCoins, cr.x, cr.y);
+
+      const remainingAttackable = state.hand.filter((c) => c.type !== "reroll").length;
+      if (remainingAttackable < 2) {
+        cr.current_hearts = cr.max_hearts;
+        $("battle-modal").classList.add("hidden");
+        state.mode = "MAP";
+        $("status-banner").textContent = `פגיעה ב-${cr.name}, אך נגמרו הקלפים! אסוף קלפים מתיבת תרגול.`;
+        updateHud();
+        renderMap();
+        return;
+      }
+
+      await loadNextBattleTarget();
+      $("battle-feedback").style.color = "#22c55e";
+      $("battle-feedback").textContent = damage === 2
+        ? `פגיעה כפולה (⚡×2)! ירדו 2 לבבות (+${earnedCoins}🪙)!`
+        : `פגיעה מדויקת! ירד לב אחד (+${earnedCoins}🪙)!`;
+      updateHud();
+    } else {
+      playErrorSfx();
+      state.combo = 0;
+      state.battleTookDamage = true;
+      state.player.hearts = Math.max(0, state.player.hearts - 1);
+      updateHud();
+
+      if (state.player.hearts <= 0) {
+        cr.current_hearts = cr.max_hearts;
+        state.player.hearts = MAX_PLAYER_HEARTS;
+        state.player.x = 1 * TILE_SIZE + TILE_SIZE / 2;
+        state.player.y = 1 * TILE_SIZE + TILE_SIZE / 2;
+        $("battle-modal").classList.add("hidden");
+        state.mode = "MAP";
+        $("status-banner").textContent = "נגמרו לך לבבות ההגנה! חזרת לנקודת ההתחלה עם 3 לבבות מלאים.";
+        updateHud();
+        renderMap();
+        return;
+      }
+
+      renderBattleUI();
+      $("battle-feedback").style.color = "#ef4444";
+      $("battle-feedback").textContent = `התרגיל שווה ${evalRes.result} (המטרה ${state.battleTarget}). איבדת לב הגנה אחד!`;
+    }
+  }
+
+  // =========================================================
+  // חנות, מלתחה (דמות), הישגים ולידרבורד
+  // =========================================================
+
+  function buildPreviewAvatar(itemKey) {
+    const meta = COSMETIC_CATALOG[itemKey];
+    if (!meta) return { shirt: "blue", hat: "cap", skin: "none" };
+    if (meta.slot === "shirt") {
+      return { shirt: meta.val, hat: "none", skin: "none" };
+    }
+    if (meta.slot === "hat") {
+      return { shirt: "blue", hat: meta.val, skin: "none" };
+    }
+    if (meta.val === "none") {
+      return { shirt: state.avatar.shirt || "blue", hat: state.avatar.hat || "cap", skin: "none" };
+    }
+    return { shirt: "blue", hat: "none", skin: meta.val };
+  }
+
+  function renderShopSkinPreviews() {
+    document.querySelectorAll(".skin-preview-canvas").forEach((cvs) => {
+      const c = cvs.getContext("2d");
+      c.clearRect(0, 0, cvs.width, cvs.height);
+      const itemKey = cvs.dataset.item;
+      const av = buildPreviewAvatar(itemKey);
+      drawPlayerAvatar(c, 32, 42, 0, av, false);
+    });
+  }
+
+  function setShopTab(tabName) {
+    document.querySelectorAll(".shop-tab-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tab === tabName);
+    });
+    $("shop-tab-bonuses").classList.toggle("hidden", tabName !== "bonuses");
+    $("shop-tab-skins").classList.toggle("hidden", tabName !== "skins");
+    if (tabName === "skins") renderShopSkinPreviews();
+  }
+
+  document.querySelectorAll(".shop-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setShopTab(btn.dataset.tab));
+  });
+
+  function refreshShopButtons() {
+    document.querySelectorAll(".shop-item-btn").forEach((btn) => {
+      if (btn.dataset.cat === "cosmetic") {
+        const owned = state.avatar.owned.includes(btn.dataset.item);
+        const tag = btn.querySelector(".skin-price-tag");
+        btn.classList.toggle("owned-skin", owned);
+        btn.disabled = false;
+        if (tag) {
+          tag.textContent = owned ? "✓" : `${btn.dataset.cost}🪙`;
+        }
+      } else {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  function openShopModal() {
+    state.mode = "SHOP";
+    $("shop-coins").textContent = state.coins;
+    $("shop-feedback").textContent = "";
+    refreshShopButtons();
+    renderShopSkinPreviews();
+    setShopTab("bonuses");
+    $("shop-modal").classList.remove("hidden");
+  }
+
+  document.querySelectorAll(".shop-item-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const cat = btn.dataset.cat;
+      const item = btn.dataset.item;
+      const cost = parseInt(btn.dataset.cost, 10);
+
+      if (cat === "cosmetic" && state.avatar.owned.includes(item)) {
+        const meta = COSMETIC_CATALOG[item];
+        if (meta) {
+          state.avatar[meta.slot] = meta.val;
+          if (meta.slot !== "skin") state.avatar.skin = "none";
+        }
+        await saveAvatarToServer();
+        playCoinSfx();
+        refreshShopButtons();
+        renderShopSkinPreviews();
+        renderMap();
+        $("shop-feedback").style.color = "#22c55e";
+        $("shop-feedback").textContent = "✓";
+        return;
+      }
+
+      if (state.coins < cost) {
+        playErrorSfx();
+        $("shop-feedback").style.color = "#ef4444";
+        $("shop-feedback").textContent = `חסר 🪙 (${cost})`;
+        return;
+      }
+
+      if (cat === "cosmetic") {
+        state.coins -= cost;
+        state.avatar.owned.push(item);
+        const meta = COSMETIC_CATALOG[item];
+        if (meta) {
+          state.avatar[meta.slot] = meta.val;
+          if (meta.slot !== "skin") state.avatar.skin = "none";
+        }
+        await saveAvatarToServer();
+        playAchievementSfx();
+        unlockAchievement("buy_cosmetic");
+        const ownedFullSkins = state.avatar.owned.filter((x) => x.startsWith("skin_") && x !== "skin_none").length;
+        if (ownedFullSkins >= 2) unlockAchievement("buy_two_skins");
+
+        refreshShopButtons();
+        renderShopSkinPreviews();
+        renderMap();
+        $("shop-feedback").style.color = "#22c55e";
+        $("shop-feedback").textContent = "✓";
+      } else if (item === "heal") {
+        state.coins -= cost;
+        state.player.hearts = MAX_PLAYER_HEARTS;
+        playSuccessSfx();
+        $("shop-feedback").style.color = "#22c55e";
+        $("shop-feedback").textContent = "❤️❤️❤️";
+      } else {
+        if (state.hand.length >= MAX_HAND_SIZE) {
+          $("shop-feedback").style.color = "#ef4444";
+          $("shop-feedback").textContent = "היד מלאה (12)";
+          return;
+        }
+        const res = await api("/api/shop/card", "POST", { kind: item });
+        state.coins -= cost;
+        state.hand.push({
+          id: `shop_${Date.now()}_${Math.random()}`,
+          type: res.card.type,
+          value: res.card.value,
+          label: res.card.label,
+        });
+        playSuccessSfx();
+        $("shop-feedback").style.color = "#22c55e";
+        $("shop-feedback").textContent = `+ ${res.card.label}`;
+      }
+
+      $("shop-coins").textContent = state.coins;
+      updateHud();
+    });
+  });
+
+  $("shop-close-btn").addEventListener("click", () => {
+    $("shop-modal").classList.add("hidden");
+    state.mode = "MAP";
+    renderMap();
+  });
+
+  function renderWardrobeModal() {
+    const list = $("wardrobe-list");
+    list.innerHTML = "";
+    state.avatar.owned.forEach((key) => {
+      if (key === "skin_none" && state.avatar.skin === "none") return;
+      const meta = COSMETIC_CATALOG[key];
+      if (!meta) return;
+      const isEquipped = state.avatar[meta.slot] === meta.val && (meta.slot === "skin" || state.avatar.skin === "none");
+      const btn = document.createElement("button");
+      btn.className = `wardrobe-btn ${isEquipped ? "equipped" : ""}`;
+
+      const cvs = document.createElement("canvas");
+      cvs.className = "skin-preview-canvas";
+      cvs.width = 64;
+      cvs.height = 64;
+      const c = cvs.getContext("2d");
+      drawPlayerAvatar(c, 32, 42, 0, buildPreviewAvatar(key), false);
+
+      const badge = document.createElement("strong");
+      badge.className = "skin-price-tag";
+      badge.textContent = isEquipped ? "✓" : "";
+
+      btn.appendChild(cvs);
+      if (isEquipped) btn.appendChild(badge);
+
+      btn.addEventListener("click", async () => {
+        state.avatar[meta.slot] = meta.val;
+        if (meta.slot !== "skin") state.avatar.skin = "none";
+        await saveAvatarToServer();
+        playCoinSfx();
+        renderWardrobeModal();
+        renderMap();
+      });
+      list.appendChild(btn);
+    });
+  }
+
+  $("wardrobe-btn").addEventListener("click", () => {
+    state.mode = "WARDROBE";
+    keysHeld.clear();
+    resetJoystick();
+    renderWardrobeModal();
+    $("wardrobe-modal").classList.remove("hidden");
+  });
+  $("wardrobe-close-btn").addEventListener("click", () => {
+    $("wardrobe-modal").classList.add("hidden");
+    state.mode = "MAP";
+  });
+
+  $("achievements-btn").addEventListener("click", () => {
+    state.mode = "ACH";
+    keysHeld.clear();
+    resetJoystick();
+    $("ach-count").textContent = state.achievements.size;
+    const list = $("achievements-list");
+    list.innerHTML = "";
+    ACHIEVEMENTS.forEach((a) => {
+      const unlocked = state.achievements.has(a.id);
+      const card = document.createElement("div");
+      card.className = `ach-card ${unlocked ? "unlocked" : ""}`;
+      card.innerHTML = `
+        <strong>${a.title} ${unlocked ? "✅" : "🔒"}</strong>
+        <div style="font-size:0.82rem;color:#94a3b8;margin-top:4px">${a.desc}</div>
+      `;
+      list.appendChild(card);
+    });
+    $("achievements-modal").classList.remove("hidden");
+  });
+  $("achievements-close-btn").addEventListener("click", () => {
+    $("achievements-modal").classList.add("hidden");
+    state.mode = "MAP";
+  });
+
+  $("leaderboard-btn").addEventListener("click", async () => {
+    state.mode = "LEADERBOARD";
+    keysHeld.clear();
+    resetJoystick();
+    const data = await api("/api/leaderboard");
+    const tbody = $("leaderboard-tbody");
+    tbody.innerHTML = "";
+    if (data.leaders.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5">עדיין אין שחקנים רשומים.</td></tr>`;
+    } else {
+      data.leaders.forEach((u, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : i + 1}</td>
+          <td>${u.username}</td>
+          <td>${u.score}</td>
+          <td>${u.creatures_captured}/6</td>
+          <td>${formatTime(u.play_time_seconds)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+    $("leaderboard-modal").classList.remove("hidden");
+  });
+  $("leaderboard-close-btn").addEventListener("click", () => {
+    $("leaderboard-modal").classList.add("hidden");
+    state.mode = "MAP";
+  });
+
+  $("pokedex-btn").addEventListener("click", () => {
+    state.mode = "POKEDEX";
+    keysHeld.clear();
+    resetJoystick();
+    const list = $("pokedex-list");
+    list.innerHTML = "";
+    state.creatures.forEach((cr) => {
+      const card = document.createElement("div");
+      card.className = `pokedex-item ${cr.defeated ? "captured" : ""}`;
+      if (cr.defeated) {
+        card.innerHTML = `
+          <div class="pokedex-dot" style="background:${cr.color}"></div>
+          <strong>${cr.name}</strong>
+          <div style="color:#94a3b8;font-size:0.8rem">${cr.element} • ${cr.max_hearts}♥</div>
+          <p style="font-size:0.8rem;margin:6px 0 0">${cr.desc}</p>
+        `;
+      } else {
+        card.innerHTML = `
+          <div class="pokedex-dot" style="background:#334155"></div>
+          <strong>???</strong>
+          <div style="color:#94a3b8;font-size:0.8rem">${cr.is_boss ? "בוס (נפתח אחרי 5)" : "עדיין לא נלכד"}</div>
+        `;
+      }
+      list.appendChild(card);
+    });
+    $("pokedex-modal").classList.remove("hidden");
+  });
+  $("pokedex-close-btn").addEventListener("click", () => {
+    $("pokedex-modal").classList.add("hidden");
+    state.mode = "MAP";
+  });
+
+  // =========================================================
+  // לוח מנהל (Admin) עם ניתוח עמודות והמלצות
+  // =========================================================
+
+  async function openAdminModal() {
+    state.mode = "ADMIN";
+    keysHeld.clear();
+    resetJoystick();
+    const data = await api("/api/admin/users");
+    const tbody = $("admin-tbody");
+    tbody.innerHTML = "";
+
+    data.users.forEach((u) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${u.username}</td>
+        <td>${u.role === "admin" ? "מנהל" : "ילד"}</td>
+        <td>${u.games_played}</td>
+        <td>${formatTime(u.play_time_seconds)}</td>
+        <td>${u.score}</td>
+        <td>${u.creatures_captured}/6</td>
+        <td>${u.achievements_count || 0}/20</td>
+        <td style="font-size:0.8rem;color:#38bdf8">${u.analysis || "-"}</td>
+        <td>${u.username === "admin" ? "-" : `<button class="btn btn-danger btn-sm del-user" data-id="${u.id}">מחק</button>`}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    tbody.querySelectorAll(".del-user").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await api(`/api/admin/users/${btn.dataset.id}`, "DELETE");
+        await openAdminModal();
+      });
+    });
+
+    $("admin-modal").classList.remove("hidden");
+  }
+
+  // =========================================================
+  // אירועים ואתחול
+  // =========================================================
+
+  $("login-btn").addEventListener("click", async () => {
+    hideAuthError();
+    try {
+      const data = await api("/api/login", "POST", {
+        username: $("username-input").value,
+        password: $("password-input").value,
+      });
+      await enterGameWithUser(data.user);
+    } catch (err) { showAuthError(err.message); }
+  });
+
+  $("register-btn").addEventListener("click", async () => {
+    hideAuthError();
+    try {
+      const data = await api("/api/register", "POST", {
+        username: $("username-input").value,
+        password: $("password-input").value,
+      });
+      await enterGameWithUser(data.user);
+    } catch (err) { showAuthError(err.message); }
+  });
+
+  $("guest-btn").addEventListener("click", async () => {
+    hideAuthError();
+    try {
+      const data = await api("/api/guest", "POST");
+      await enterGameWithUser(data.user);
+    } catch (err) { showAuthError(err.message); }
+  });
+
+  $("logout-btn").addEventListener("click", async () => {
+    if (state.pendingHeartbeatSeconds > 0) {
+      try { await api("/api/heartbeat", "POST", { seconds: state.pendingHeartbeatSeconds }); } catch (_) {}
+      state.pendingHeartbeatSeconds = 0;
+    }
+    await api("/api/logout", "POST");
+    state.user = null;
+    state.mode = "AUTH";
+    keysHeld.clear();
+    resetJoystick();
+    if (timerInterval) clearInterval(timerInterval);
+    $("game-screen").classList.add("hidden");
+    $("auth-screen").classList.remove("hidden");
+  });
+
+  $("hud-grade-select").addEventListener("change", (e) => {
+    state.gradeLevel = e.target.value;
+    $("status-banner").textContent = `רמת המשחק עודכנה לכיתות ${e.target.options[e.target.selectedIndex].text}!`;
+  });
+
+  $("mute-btn").addEventListener("click", () => {
+    state.muted = !state.muted;
+    $("mute-btn").textContent = state.muted ? "🔇" : "🔊";
+  });
+
+  $("new-game-btn").addEventListener("click", () => startNewGame());
+
+  const keyToDir = (key) => {
+    const k = key.toLowerCase();
+    if (k === "arrowup" || k === "w") return "up";
+    if (k === "arrowdown" || k === "s") return "down";
+    if (k === "arrowleft" || k === "a") return "left";
+    if (k === "arrowright" || k === "d") return "right";
+    return null;
+  };
+
+  window.addEventListener("keydown", (e) => {
+    if (state.mode !== "MAP") return;
+    const dir = keyToDir(e.key);
+    if (dir) { e.preventDefault(); keysHeld.add(dir); }
+  });
+  window.addEventListener("keyup", (e) => {
+    const dir = keyToDir(e.key);
+    if (dir) keysHeld.delete(dir);
+  });
+  window.addEventListener("blur", () => {
+    keysHeld.clear();
+    resetJoystick();
+  });
+
+  $("chest-submit-btn").addEventListener("click", submitChestAnswer);
+  $("chest-answer").addEventListener("keydown", (e) => { if (e.key === "Enter") submitChestAnswer(); });
+  $("chest-close-btn").addEventListener("click", () => {
+    $("chest-modal").classList.add("hidden");
+    state.mode = "MAP";
+  });
+
+  // תמיכה מלאה באופרטורים + סוגריים "(" ו-")"
+  document.querySelectorAll(".op-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sym = btn.dataset.op;
+      const last = state.exprTokens[state.exprTokens.length - 1];
+
+      if (sym === "(") {
+        if (last && (last.type === "card" || last.value === ")")) {
+          $("battle-feedback").style.color = "#facc15";
+          $("battle-feedback").textContent = "יש לשים פעולה (+, -, ×, ÷) לפני סוגר פותח.";
+          return;
+        }
+      } else if (sym === ")") {
+        const openCount = state.exprTokens.filter((t) => t.value === "(").length;
+        const closeCount = state.exprTokens.filter((t) => t.value === ")").length;
+        if (!last || (last.type === "op" && last.value !== ")") || openCount <= closeCount) {
+          $("battle-feedback").style.color = "#facc15";
+          $("battle-feedback").textContent = "סוגר סוגר ) אפשרי רק אחרי מספר וכשיש סוגר פתוח.";
+          return;
+        }
+      } else {
+        if (!last || (last.type === "op" && last.value !== ")")) {
+          $("battle-feedback").style.color = "#facc15";
+          $("battle-feedback").textContent = "יש לבחור קלף לפני בחירת פעולה.";
+          return;
+        }
+      }
+
+      state.exprTokens.push({ type: "op", value: sym, cardId: null, isDouble: false, isJoker: false });
+      $("battle-feedback").textContent = "";
+      renderBattleUI();
+    });
+  });
+
+  $("battle-clear-btn").addEventListener("click", () => {
+    state.exprTokens = [];
+    state.usedCardIds = new Set();
+    state.pendingJokerCard = null;
+    $("joker-picker").classList.add("hidden");
+    $("battle-feedback").textContent = "";
+    renderBattleUI();
+  });
+
+  $("battle-hint-btn").addEventListener("click", () => {
+    $("battle-feedback").style.color = "#a855f7";
+    $("battle-feedback").textContent = `רמז: נסו תרגיל כמו ${state.battleHint}`;
+  });
+
+  $("battle-attack-btn").addEventListener("click", attackCreature);
+  $("battle-flee-btn").addEventListener("click", () => {
+    if (state.activeCreature) state.activeCreature.current_hearts = state.activeCreature.max_hearts;
+    state.battleCooldownUntil = performance.now() + 2500;
+    $("battle-modal").classList.add("hidden");
+    state.mode = "MAP";
+    $("status-banner").textContent = "🏃 ברחת מהקרב!";
+    renderMap();
+  });
+
+  $("admin-btn").addEventListener("click", openAdminModal);
+  $("admin-close-btn").addEventListener("click", () => {
+    $("admin-modal").classList.add("hidden");
+    state.mode = "MAP";
+  });
+
+  initJoystick();
+  requestAnimationFrame(gameLoop);
+
+  (async () => {
+    try {
+      const data = await api("/api/me");
+      if (data.user) await enterGameWithUser(data.user);
+    } catch (_) {}
+  })();
+})();

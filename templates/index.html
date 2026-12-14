@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MathMon — הרפתקת לוח הכפל והקלפים</title>
+  <link rel="stylesheet" href="/static/style.css?v=7" />
+</head>
+<body>
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- מסך התחברות / הרשמה / אורח -->
+  <section id="auth-screen" class="auth-wrapper">
+    <div class="auth-card">
+      <h1 class="brand-title">MathMon</h1>
+      <p class="brand-subtitle">משחק הרפתקאות, קלפים ולוח הכפל</p>
+
+      <div class="form-group">
+        <label for="username-input">שם משתמש (Username)</label>
+        <input id="username-input" type="text" placeholder="הקלידו שם משתמש..." autocomplete="username" />
+      </div>
+
+      <div class="form-group">
+        <label for="password-input">סיסמה (Password)</label>
+        <input id="password-input" type="password" placeholder="הקלידו סיסמה..." autocomplete="current-password" />
+      </div>
+
+      <div class="form-group">
+        <label for="grade-select">רמת קושי / כיתה</label>
+        <select id="grade-select">
+          <option value="1-2">כיתות א'–ב' (חיבור וחיסור)</option>
+          <option value="3-4" selected>כיתות ג'–ד' (לוח הכפל עד 100)</option>
+          <option value="5-6">כיתות ה'–ו' (חילוק וסדר פעולות)</option>
+        </select>
+      </div>
+
+      <div id="auth-error" class="error-msg hidden"></div>
+
+      <div class="auth-buttons">
+        <button id="login-btn" class="btn btn-primary">התחברות</button>
+        <button id="register-btn" class="btn btn-success">הרשמה (ילד חדש)</button>
+        <button id="guest-btn" class="btn btn-secondary">כניסה כאורח (Guest)</button>
+      </div>
+
+      <div class="demo-hint">
+        <strong>חשבונות לדוגמה:</strong><br />
+        ילד: <code>player1</code> / <code>1234</code> &nbsp;|&nbsp; מנהל: <code>admin</code> / <code>admin123</code>
+      </div>
+    </div>
+  </section>
+
+  <!-- מסך המשחק הראשי -->
+  <section id="game-screen" class="game-wrapper hidden">
+    <header class="top-bar">
+      <div class="user-pill">
+        <span id="hud-username" class="bold"></span>
+        <span id="hud-role" class="role-badge"></span>
+        <select id="hud-grade-select" class="grade-mini" title="החלף רמת כיתה">
+          <option value="1-2">א'–ב'</option>
+          <option value="3-4">ג'–ד'</option>
+          <option value="5-6">ה'–ו'</option>
+        </select>
+      </div>
+
+      <div class="stats-pill">
+        <span>הגנה: <strong id="hud-player-hearts">❤️❤️❤️</strong></span>
+        <span class="coin-hud-wrap">מטבעות: <strong id="hud-coins">0</strong>🪙 <span id="hud-coin-pop" class="hud-coin-pop"></span></span>
+        <span>רצף: <strong id="hud-combo">0</strong>🔥</span>
+        <span>משחקים: <strong id="hud-games">0</strong></span>
+        <span>זמן: <strong id="hud-time">00:00</strong></span>
+        <span>יצורים: <strong id="hud-captured">0/6</strong></span>
+      </div>
+
+      <div class="top-actions">
+        <button id="mute-btn" class="btn btn-secondary btn-sm" title="השתק/הפעל צליל">🔊</button>
+        <button id="wardrobe-btn" class="btn btn-primary btn-sm">👕 דמות</button>
+        <button id="achievements-btn" class="btn btn-info btn-sm">🎖️ הישגים</button>
+        <button id="leaderboard-btn" class="btn btn-success btn-sm">🏆 שיאים</button>
+        <button id="pokedex-btn" class="btn btn-info btn-sm">📖 יצורים</button>
+        <button id="admin-btn" class="btn btn-purple btn-sm hidden">לוח מנהל</button>
+        <button id="new-game-btn" class="btn btn-primary btn-sm">משחק חדש</button>
+        <button id="logout-btn" class="btn btn-danger btn-sm">יציאה</button>
+      </div>
+    </header>
+
+    <main class="play-layout">
+      <!-- אזור המפה -->
+      <div class="map-area">
+        <canvas id="map-canvas" width="704" height="528"></canvas>
+        <div id="status-banner" class="status-banner">
+          ⚔️ נצח 5 יצורים ← 👑 בוס!
+        </div>
+      </div>
+
+      <!-- פאנל צד: קלפים + ג'ויסטיק אנלוגי -->
+      <aside class="side-panel">
+        <div class="panel-block">
+          <h3>🃏 הקלפים (<span id="hand-count">0</span>/12)</h3>
+          <div id="hand-preview" class="hand-grid"></div>
+        </div>
+
+        <div class="panel-block joystick-block">
+          <h3>🕹️ תנועה</h3>
+          <div class="joystick-wrap" dir="ltr">
+            <div id="joystick-base" class="joystick-base">
+              <div class="joystick-ring"></div>
+              <div id="joystick-knob" class="joystick-knob"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-block legend-block">
+          <p>📦 תיבה = 3 קלפים + 🪙 | 🏪 חנות | 🏥 ריפוי</p>
+          <p>👑 בוס מופיע אחרי 5 יצורים</p>
+        </div>
+      </aside>
+    </main>
+  </section>
+
+  <!-- מודאל אתגר תיבת כפל -->
+  <div id="chest-modal" class="modal hidden">
+    <div class="modal-card">
+      <h2 id="chest-title">תיבת תרגול</h2>
+      <p class="muted">3 ברצף = 3 קלפים + 🪙</p>
+      <div id="chest-streak" class="streak-stars">☆ ☆ ☆</div>
+      <div id="chest-question" class="big-question" dir="ltr">7 × 4 = ?</div>
+      <input id="chest-answer" type="number" inputmode="numeric" class="answer-input" placeholder="תשובה" />
+      <div id="chest-feedback" class="feedback-msg"></div>
+      <div class="modal-actions">
+        <button id="chest-submit-btn" class="btn btn-success">✓ בדוק</button>
+        <button id="chest-close-btn" class="btn btn-secondary">🗺️ מפה</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודאל קרב יצור (כולל סוגריים!) -->
+  <div id="battle-modal" class="modal hidden">
+    <div id="battle-card-box" class="modal-card battle-card">
+      <div class="battle-header">
+        <div>
+          <h2 id="battle-creature-name">יצור</h2>
+          <div id="battle-hearts" class="hearts-row">❤️ ❤️ ❤️</div>
+          <div id="battle-player-hearts" class="player-hearts-row">🛡️ ❤️❤️❤️</div>
+        </div>
+        <div class="target-box">
+          <span>🎯 מטרה</span>
+          <strong id="battle-target">24</strong>
+        </div>
+      </div>
+
+      <div id="boss-rule-banner" class="boss-rule hidden">
+        👑 שים 3 קלפים!
+      </div>
+
+      <div id="battle-expr" class="expr-box" dir="ltr">בנה תרגיל...</div>
+      <div id="battle-feedback" class="feedback-msg"></div>
+
+      <div id="joker-picker" class="joker-picker hidden">
+        <div class="joker-title">🃏 בחר מספר:</div>
+        <div id="joker-nums" class="joker-nums" dir="ltr"></div>
+      </div>
+
+      <div class="ops-row" dir="ltr">
+        <button class="op-btn" data-op="+">+</button>
+        <button class="op-btn" data-op="-">-</button>
+        <button class="op-btn" data-op="×">×</button>
+        <button class="op-btn" data-op="÷">÷</button>
+        <button class="op-btn paren-btn" data-op="(">(</button>
+        <button class="op-btn paren-btn" data-op=")">)</button>
+        <button id="battle-clear-btn" class="btn btn-secondary btn-sm">נקה</button>
+        <button id="battle-hint-btn" class="btn btn-purple btn-sm">רמז</button>
+      </div>
+
+      <div class="battle-hand-label">🃏 הקלפים שלך:</div>
+      <div id="battle-hand" class="battle-hand" dir="ltr"></div>
+
+      <div class="modal-actions">
+        <button id="battle-attack-btn" class="btn btn-success">⚔️ תקוף!</button>
+        <button id="battle-flee-btn" class="btn btn-danger">🏃 ברח</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודאל חנות: 2 חלוניות (בונוסים / סקינים ויזואליים) -->
+  <div id="shop-modal" class="modal hidden">
+    <div class="modal-card shop-modal-card">
+      <div class="admin-head">
+        <h2>🏪 חנות</h2>
+        <div class="shop-coins-pill"><strong id="shop-coins">0</strong> 🪙</div>
+      </div>
+
+      <div class="shop-tabs">
+        <button id="tab-btn-bonuses" class="shop-tab-btn active" data-tab="bonuses">⚡ בונוסים</button>
+        <button id="tab-btn-skins" class="shop-tab-btn" data-tab="skins">👕 סקינים</button>
+      </div>
+
+      <!-- חלונית 1: בונוסים תוך משחקיים -->
+      <div id="shop-tab-bonuses" class="shop-tab-panel">
+        <div class="shop-bonuses-grid">
+          <button class="shop-item-btn shop-bonus-card" data-cat="card" data-item="heal" data-cost="50">
+            <span class="shop-big-icon">❤️</span>
+            <span class="shop-short-lbl">ריפוי</span>
+            <strong>50🪙</strong>
+          </button>
+          <button class="shop-item-btn shop-bonus-card" data-cat="card" data-item="reroll" data-cost="70">
+            <span class="shop-big-icon">🔄</span>
+            <span class="shop-short-lbl">החלפה</span>
+            <strong>70🪙</strong>
+          </button>
+          <button class="shop-item-btn shop-bonus-card" data-cat="card" data-item="joker" data-cost="100">
+            <span class="shop-big-icon">🃏</span>
+            <span class="shop-short-lbl">ג'וקר</span>
+            <strong>100🪙</strong>
+          </button>
+          <button class="shop-item-btn shop-bonus-card" data-cat="card" data-item="double_dmg" data-cost="130">
+            <span class="shop-big-icon">⚡×2</span>
+            <span class="shop-short-lbl">כוח ×2</span>
+            <strong>130🪙</strong>
+          </button>
+        </div>
+      </div>
+
+      <!-- חלונית 2: סקינים ואקססוריז (תמונות ללא מלל) -->
+      <div id="shop-tab-skins" class="shop-tab-panel hidden">
+        <div class="shop-skins-grid">
+          <button class="shop-item-btn skin-visual-btn" data-cat="cosmetic" data-item="shirt_red" data-cost="15">
+            <canvas class="skin-preview-canvas" width="64" height="64" data-item="shirt_red"></canvas>
+            <strong class="skin-price-tag">15🪙</strong>
+          </button>
+          <button class="shop-item-btn skin-visual-btn" data-cat="cosmetic" data-item="shirt_green" data-cost="15">
+            <canvas class="skin-preview-canvas" width="64" height="64" data-item="shirt_green"></canvas>
+            <strong class="skin-price-tag">15🪙</strong>
+          </button>
+          <button class="shop-item-btn skin-visual-btn" data-cat="cosmetic" data-item="shirt_purple" data-cost="20">
+            <canvas class="skin-preview-canvas" width="64" height="64" data-item="shirt_purple"></canvas>
+            <strong class="skin-price-tag">20🪙</strong>
+          </button>
+          <button class="shop-item-btn skin-visual-btn" data-cat="cosmetic" data-item="hat_glasses" data-cost="25">
+            <canvas class="skin-preview-canvas" width="64" height="64" data-item="hat_glasses"></canvas>
+            <strong class="skin-price-tag">25🪙</strong>
+          </button>
+          <button class="shop-item-btn skin-visual-btn" data-cat="cosmetic" data-item="hat_wizard" data-cost="25">
+            <canvas class="skin-preview-canvas" width="64" height="64" data-item="hat_wizard"></canvas>
+            <strong class="skin-price-tag">25🪙</strong>
+          </button>
+          <button class="shop-item-btn skin-visual-btn" data-cat="cosmetic" data-item="hat_ears" data-cost="30">
+            <canvas class="skin-preview-canvas" width="64" height="64" data-item="hat_ears"></canvas>
+            <strong class="skin-price-tag">30🪙</strong>
+          </button>
+          <button class="shop-item-btn skin-visual-btn" data-cat="cosmetic" data-item="hat_crown" data-cost="40">
+            <canvas class="skin-preview-canvas" width="64" height="64" data-item="hat_crown"></canvas>
+            <strong class="skin-price-tag">40🪙</strong>
+          </button>
+          <button class="shop-item-btn skin-visual-btn" data-cat="cosmetic" data-item="skin_knight" data-cost="120">
+            <canvas class="skin-preview-canvas" width="64" height="64" data-item="skin_knight"></canvas>
+            <strong class="skin-price-tag">120🪙</strong>
+          </button>
+          <button class="shop-item-btn skin-visual-btn" data-cat="cosmetic" data-item="skin_ninja" data-cost="150">
+            <canvas class="skin-preview-canvas" width="64" height="64" data-item="skin_ninja"></canvas>
+            <strong class="skin-price-tag">150🪙</strong>
+          </button>
+          <button class="shop-item-btn skin-visual-btn" data-cat="cosmetic" data-item="skin_astro" data-cost="200">
+            <canvas class="skin-preview-canvas" width="64" height="64" data-item="skin_astro"></canvas>
+            <strong class="skin-price-tag">200🪙</strong>
+          </button>
+        </div>
+      </div>
+
+      <div id="shop-feedback" class="feedback-msg"></div>
+      <div class="modal-actions">
+        <button id="shop-close-btn" class="btn btn-secondary">🗺️ מפה</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודאל מלתחה / בחירת דמות (ויזואלי) -->
+  <div id="wardrobe-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="admin-head">
+        <h2>👕 הדמות שלי</h2>
+        <button id="wardrobe-close-btn" class="btn btn-secondary btn-sm">✕</button>
+      </div>
+      <div id="wardrobe-list" class="wardrobe-grid"></div>
+    </div>
+  </div>
+
+  <!-- מודאל 20 הישגים -->
+  <div id="achievements-modal" class="modal hidden">
+    <div class="modal-card admin-card">
+      <div class="admin-head">
+        <h2>🎖️ הישגים (<span id="ach-count">0</span>/20)</h2>
+        <button id="achievements-close-btn" class="btn btn-secondary btn-sm">סגור</button>
+      </div>
+      <div id="achievements-list" class="ach-grid"></div>
+    </div>
+  </div>
+
+  <!-- מודאל טבלת שיאים (Leaderboard) -->
+  <div id="leaderboard-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="admin-head">
+        <h2>🏆 טבלת השיאים (Leaderboard)</h2>
+        <button id="leaderboard-close-btn" class="btn btn-secondary btn-sm">סגור</button>
+      </div>
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>שחקן</th>
+            <th>ניקוד</th>
+            <th>יצורים</th>
+            <th>זמן</th>
+          </tr>
+        </thead>
+        <tbody id="leaderboard-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- מודאל ספר יצורים (Pokédex) -->
+  <div id="pokedex-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="admin-head">
+        <h2>📖 ספר היצורים (Pokédex)</h2>
+        <button id="pokedex-close-btn" class="btn btn-secondary btn-sm">סגור</button>
+      </div>
+      <div id="pokedex-list" class="pokedex-grid"></div>
+    </div>
+  </div>
+
+  <!-- מודאל לוח מנהל (Admin) -->
+  <div id="admin-modal" class="modal hidden">
+    <div class="modal-card admin-card">
+      <div class="admin-head">
+        <h2>לוח בקרה למנהל (Admin)</h2>
+        <button id="admin-close-btn" class="btn btn-secondary btn-sm">סגור</button>
+      </div>
+      <div class="table-scroll">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>משתמש</th>
+              <th>תפקיד</th>
+              <th>משחקים</th>
+              <th>זמן</th>
+              <th>ניקוד</th>
+              <th>יצורים</th>
+              <th>הישגים</th>
+              <th>ניתוח לוח הכפל והמלצה</th>
+              <th>פעולה</th>
+            </tr>
+          </thead>
+          <tbody id="admin-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/game.js?v=7"></script>
+</body>
+</html>
