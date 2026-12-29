@@ -15,11 +15,14 @@
     purple: "#9333ea",
   };
 
+  const BLOCKED_TILES = new Set([1, 3, 6, 9]);
+  const TALL_GRASS_TILES = new Set([2, 7]);
+
   const WILD_CREATURES = [
-    { name: "🌿 גבעולון (פרא)", element: "עשב", color: "#22c55e", max_hearts: 2, difficulty: 1 },
-    { name: "🦊 שועלי (פרא)", element: "אש", color: "#f97316", max_hearts: 2, difficulty: 1 },
-    { name: "🐝 דבשון (פרא)", element: "ברק", color: "#eab308", max_hearts: 3, difficulty: 1 },
-    { name: "🦋 פרפרון (פרא)", element: "רוח", color: "#38bdf8", max_hearts: 2, difficulty: 1 },
+    { id: "w_leaf", name: "🌿 גבעולון (פרא)", element: "עשב", color: "#22c55e", max_hearts: 2, difficulty: 1, biome: "forest" },
+    { id: "w_butter", name: "🦋 פרפרון (פרא)", element: "רוח", color: "#38bdf8", max_hearts: 2, difficulty: 1, biome: "forest" },
+    { id: "w_fox", name: "🦊 שועלי (פרא)", element: "אש", color: "#f97316", max_hearts: 2, difficulty: 1, biome: "desert" },
+    { id: "w_bee", name: "🐝 דבשון (פרא)", element: "ברק", color: "#eab308", max_hearts: 3, difficulty: 1, biome: "desert" },
   ];
 
   const COSMETIC_CATALOG = {
@@ -274,35 +277,45 @@
   function resetJoystick() {
     joystickVec.x = 0;
     joystickVec.y = 0;
+    const fj = $("floating-joystick");
     const knob = $("joystick-knob");
     if (knob) {
       knob.style.left = "50%";
       knob.style.top = "50%";
     }
+    if (fj) {
+      fj.classList.add("hidden");
+    }
   }
 
   function initJoystick() {
-    const base = $("joystick-base");
+    const zone = $("game-screen");
+    const fj = $("floating-joystick");
     const knob = $("joystick-knob");
-    if (!base || !knob) return;
+    if (!zone || !fj || !knob) return;
+
     let activePointerId = null;
+    let originX = 0;
+    let originY = 0;
+
+    const getMaxDist = () => {
+      const w = fj.offsetWidth || 110;
+      return w * 0.38;
+    };
 
     const updateFromPointer = (clientX, clientY) => {
-      const rect = base.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const maxDist = rect.width * 0.36;
-
-      let dx = clientX - cx;
-      let dy = clientY - cy;
+      const w = fj.offsetWidth || 110;
+      const maxDist = getMaxDist();
+      let dx = clientX - originX;
+      let dy = clientY - originY;
       const dist = Math.hypot(dx, dy);
       if (dist > maxDist) {
         dx = (dx / dist) * maxDist;
         dy = (dy / dist) * maxDist;
       }
 
-      knob.style.left = `${50 + (dx / rect.width) * 100}%`;
-      knob.style.top = `${50 + (dy / rect.height) * 100}%`;
+      knob.style.left = `${50 + (dx / w) * 100}%`;
+      knob.style.top = `${50 + (dy / w) * 100}%`;
 
       const nx = dx / maxDist;
       const ny = dy / maxDist;
@@ -315,24 +328,62 @@
       }
     };
 
-    base.addEventListener("pointerdown", (e) => {
+    zone.addEventListener("pointerdown", (e) => {
+      if (state.mode !== "MAP") return;
+      if (e.target.closest("button, a, input, select, .modal, .top-bar, .rotate-overlay")) return;
+      if (activePointerId !== null) return;
+
       e.preventDefault();
       activePointerId = e.pointerId;
-      base.setPointerCapture(e.pointerId);
+      originX = e.clientX;
+      originY = e.clientY;
+
+      fj.style.left = `${originX}px`;
+      fj.style.top = `${originY}px`;
+      knob.style.left = "50%";
+      knob.style.top = "50%";
+      fj.classList.remove("hidden");
+
+      try { zone.setPointerCapture(e.pointerId); } catch (_) {}
       updateFromPointer(e.clientX, e.clientY);
     });
-    base.addEventListener("pointermove", (e) => {
+
+    zone.addEventListener("pointermove", (e) => {
       if (activePointerId !== e.pointerId) return;
       e.preventDefault();
       updateFromPointer(e.clientX, e.clientY);
     });
+
     const release = (e) => {
       if (activePointerId !== e.pointerId) return;
       activePointerId = null;
       resetJoystick();
     };
-    base.addEventListener("pointerup", release);
-    base.addEventListener("pointercancel", release);
+    zone.addEventListener("pointerup", release);
+    zone.addEventListener("pointercancel", release);
+    window.addEventListener("blur", () => {
+      activePointerId = null;
+      resetJoystick();
+    });
+
+    // כפתור מסך מלא + נעילת רוחב (נתמך בעיקר באנדרואיד כרום)
+    const enterLandscapeFullscreen = async () => {
+      try {
+        const el = document.documentElement;
+        if (!document.fullscreenElement && el.requestFullscreen) {
+          await el.requestFullscreen();
+        } else if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        }
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock("landscape");
+        }
+      } catch (_) {}
+    };
+    const fsBtn = $("fullscreen-btn");
+    const rotateFsBtn = $("rotate-fs-btn");
+    if (fsBtn) fsBtn.addEventListener("click", enterLandscapeFullscreen);
+    if (rotateFsBtn) rotateFsBtn.addEventListener("click", enterLandscapeFullscreen);
   }
 
   // =========================================================
@@ -371,6 +422,7 @@
   async function startNewGame() {
     const data = await api("/api/game/start", "POST");
     state.worldMap = data.world_map;
+    state.playerStart = data.player_start || { row: 9, col: 13 };
     state.creatures = data.creatures.map((c, idx) => ({
       ...c,
       homeX: c.col * TILE_SIZE + TILE_SIZE / 2,
@@ -385,8 +437,8 @@
     state.chests = data.chests.map((ch) => ({ ...ch, opened: false, cooldown: 0 }));
     state.stations = data.stations || [];
     state.player = {
-      x: 1 * TILE_SIZE + TILE_SIZE / 2,
-      y: 1 * TILE_SIZE + TILE_SIZE / 2,
+      x: (state.playerStart ? state.playerStart.col : 13) * TILE_SIZE + TILE_SIZE / 2,
+      y: (state.playerStart ? state.playerStart.row : 9) * TILE_SIZE + TILE_SIZE / 2,
       facing: "down",
       hearts: MAX_PLAYER_HEARTS,
       walkPhase: 0,
@@ -475,7 +527,7 @@
       const row = Math.floor(cy / TILE_SIZE);
       if (row < 0 || row >= state.worldMap.length || col < 0 || col >= state.worldMap[0].length) return true;
       const tile = state.worldMap[row][col];
-      if (tile === 1 || tile === 3) return true;
+      if (BLOCKED_TILES.has(tile)) return true;
     }
     return false;
   }
@@ -547,7 +599,7 @@
 
         // הפתעות בדשא הגבוה: מטבעות (עד פעמיים בין קרבות) + יצורי פרא!
         const curGrassTile = `${newRow},${newCol}`;
-        if (state.worldMap[newRow] && state.worldMap[newRow][newCol] === 2) {
+        if (state.worldMap[newRow] && TALL_GRASS_TILES.has(state.worldMap[newRow][newCol])) {
           if (state.grassCoinsSinceBattle < 2 && curGrassTile !== state.lastGrassCoinTile) {
             state.grassDistance += stepDist;
             if (state.grassDistance >= 170) {
@@ -569,7 +621,10 @@
               state.wildGrassDistance = 0;
               const attackCards = state.hand.filter((card) => card.type !== "reroll");
               if (attackCards.length >= 2) {
-                const tpl = WILD_CREATURES[Math.floor(Math.random() * WILD_CREATURES.length)];
+                const curTile = state.worldMap[newRow][newCol];
+                const biome = curTile === 7 ? "desert" : "forest";
+                const pool = WILD_CREATURES.filter((w) => w.biome === biome);
+                const tpl = (pool.length ? pool : WILD_CREATURES)[Math.floor(Math.random() * (pool.length || WILD_CREATURES.length))];
                 const wildCr = {
                   id: `wild_${Date.now()}`,
                   name: tpl.name,
@@ -636,107 +691,651 @@
   }
 
   function drawPlayerAvatar(ctx, px, py, now, avatarOverride = state.avatar, isMovingOverride = state.player.isMoving) {
-    const bob = isMovingOverride ? Math.sin(state.player.walkPhase) * 2.5 : 0;
-    const legOff = isMovingOverride ? Math.sin(state.player.walkPhase) * 4 : 0;
+    const bob = isMovingOverride ? Math.sin(state.player.walkPhase) * 2.4 : Math.sin(now / 650) * 0.6;
+    const legOff = isMovingOverride ? Math.sin(state.player.walkPhase) * 4.2 : 0;
+    const armOff = isMovingOverride ? -Math.sin(state.player.walkPhase) * 3.5 : 0;
 
-    // צל רך
-    ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
+    ctx.save();
+    // צל רך מתחת לדמות
+    ctx.fillStyle = "rgba(15, 23, 42, 0.32)";
     ctx.beginPath();
-    ctx.ellipse(px, py + 16, 12, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, py + 17, 13, 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // רגליים באנימציית הליכה
-    ctx.fillStyle = "#1e293b";
-    ctx.fillRect(px - 7, py + 9 + legOff * 0.4, 5, 7);
-    ctx.fillRect(px + 2, py + 9 - legOff * 0.4, 5, 7);
+    // מגפיים / רגליים
+    ctx.fillStyle = "#451a03";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(px - 8, py + 9 + legOff * 0.45, 6, 8, 3);
+    ctx.roundRect(px + 2, py + 9 - legOff * 0.45, 6, 8, 3);
+    ctx.fill();
+    ctx.stroke();
 
     const skin = avatarOverride.skin;
     let bodyColor = SHIRT_COLORS[avatarOverride.shirt] || "#2563eb";
-    if (skin === "knight") bodyColor = "#eab308";
-    else if (skin === "ninja") bodyColor = "#4c1d95";
-    else if (skin === "astro") bodyColor = "#e2e8f0";
+    let bodyLight = "#60a5fa";
+    if (avatarOverride.shirt === "red") bodyLight = "#f87171";
+    else if (avatarOverride.shirt === "green") bodyLight = "#4ade80";
+    else if (avatarOverride.shirt === "purple") bodyLight = "#c084fc";
 
-    // גוף / חולצה
-    ctx.fillStyle = bodyColor;
+    if (skin === "knight") { bodyColor = "#eab308"; bodyLight = "#fef08a"; }
+    else if (skin === "ninja") { bodyColor = "#4c1d95"; bodyLight = "#7c3aed"; }
+    else if (skin === "astro") { bodyColor = "#e2e8f0"; bodyLight = "#ffffff"; }
+
+    // גלימה קלה לנינג'ה / אביר
+    if (skin === "knight") {
+      ctx.fillStyle = "#dc2626";
+      ctx.beginPath();
+      ctx.moveTo(px - 10, py + bob);
+      ctx.lineTo(px + 10, py + bob);
+      ctx.lineTo(px + 13, py + 15 + bob);
+      ctx.lineTo(px - 13, py + 15 + bob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // ידיים
+    ctx.fillStyle = skin === "astro" ? "#f1f5f9" : (skin === "ninja" ? "#3b0764" : "#fde68a");
     ctx.beginPath();
-    ctx.arc(px, py + 5 + bob, 12, 0, Math.PI * 2);
+    ctx.arc(px - 12, py + 4 + bob + armOff * 0.4, 3.8, 0, Math.PI * 2);
+    ctx.arc(px + 12, py + 4 + bob - armOff * 0.4, 3.8, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // ראש
-    ctx.fillStyle = skin === "ninja" ? "#312e81" : "#fde68a";
+    // גוף / חולצה עם גרדיאנט רך
+    const bGrad = ctx.createRadialGradient(px - 4, py + 1 + bob, 2, px, py + 5 + bob, 13);
+    bGrad.addColorStop(0, bodyLight);
+    bGrad.addColorStop(1, bodyColor);
+    ctx.fillStyle = bGrad;
     ctx.beginPath();
-    ctx.arc(px, py - 7 + bob, 10, 0, Math.PI * 2);
+    ctx.roundRect(px - 10.5, py - 2 + bob, 21, 15, 7);
     ctx.fill();
     ctx.stroke();
 
-    // עיניים
-    ctx.fillStyle = skin === "knight" ? "#0f172a" : "#0f172a";
+    // חגורה קטנה / כפתורי חליפה
+    if (skin === "astro") {
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(px - 4, py + 3 + bob, 8, 5);
+      ctx.fillStyle = "#f97316";
+      ctx.fillRect(px - 2, py + 4 + bob, 4, 2);
+    } else if (skin !== "ninja") {
+      ctx.fillStyle = skin === "knight" ? "#fef08a" : "#78350f";
+      ctx.fillRect(px - 9.5, py + 8 + bob, 19, 2.5);
+    }
+
+    // ראש עם גרדיאנט עור חמים
+    const headBase = skin === "ninja" ? "#312e81" : "#ffdfc4";
+    const headHi = skin === "ninja" ? "#4338ca" : "#fff1e6";
+    const hGrad = ctx.createRadialGradient(px - 3, py - 12 + bob, 2, px, py - 8 + bob, 12);
+    hGrad.addColorStop(0, headHi);
+    hGrad.addColorStop(1, headBase);
+    ctx.fillStyle = hGrad;
     ctx.beginPath();
-    ctx.arc(px - 3.5, py - 7 + bob, 1.6, 0, Math.PI * 2);
-    ctx.arc(px + 3.5, py - 7 + bob, 1.6, 0, Math.PI * 2);
+    ctx.arc(px, py - 8 + bob, 10.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // שיער חום רך (כשאין נינג'ה)
+    if (skin !== "ninja") {
+      ctx.fillStyle = "#78350f";
+      ctx.beginPath();
+      ctx.arc(px, py - 11.5 + bob, 10.2, Math.PI * 0.95, Math.PI * 2.05);
+      ctx.lineTo(px + 9, py - 7 + bob);
+      ctx.lineTo(px + 5, py - 11 + bob);
+      ctx.lineTo(px, py - 8.5 + bob);
+      ctx.lineTo(px - 5, py - 11 + bob);
+      ctx.lineTo(px - 9, py - 7 + bob);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // לחיים ורודות חמודות
+    if (skin !== "ninja") {
+      ctx.fillStyle = "rgba(251, 113, 133, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(px - 6, py - 4.5 + bob, 2.5, 1.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(px + 6, py - 4.5 + bob, 2.5, 1.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // עיניים גדולות עם ברק
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(px - 4, py - 7 + bob, 2.2, 0, Math.PI * 2);
+    ctx.arc(px + 4, py - 7 + bob, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.arc(px - 4.7, py - 7.8 + bob, 0.9, 0, Math.PI * 2);
+    ctx.arc(px + 3.3, py - 7.8 + bob, 0.9, 0, Math.PI * 2);
     ctx.fill();
 
-    // סקין מלא או כובע/אקססורי
+    // חיוך קטן
+    if (skin !== "ninja") {
+      ctx.strokeStyle = "#7c2d12";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(px, py - 4.5 + bob, 2.8, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+    }
+
+    // סקינים מלאים
     if (skin === "astro") {
       ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.arc(px, py - 7 + bob, 13, 0, Math.PI * 2);
+      ctx.arc(px, py - 8 + bob, 13.5, 0, Math.PI * 2);
       ctx.stroke();
+      // השתקפות זכוכית על הקסדה
+      ctx.strokeStyle = "rgba(255,255,255,0.75)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py - 8 + bob, 10.8, Math.PI * 1.15, Math.PI * 1.55);
+      ctx.stroke();
+      ctx.restore();
       return;
     }
     if (skin === "knight") {
+      // קסדת אביר זהובה עם נוצה אדומה
       ctx.fillStyle = "#facc15";
-      ctx.fillRect(px - 9, py - 18 + bob, 18, 6);
+      ctx.beginPath();
+      ctx.arc(px, py - 11.5 + bob, 11.2, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.ellipse(px, py - 24 + bob, 3.5, 6.5, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
       return;
     }
     if (skin === "ninja") {
+      // סרט נינג'ה אדום מתנפנף
+      const flutter = Math.sin(now / 160) * 2.5;
       ctx.fillStyle = "#ef4444";
-      ctx.fillRect(px - 10, py - 12 + bob, 20, 4);
+      ctx.fillRect(px - 10.8, py - 13.5 + bob, 21.6, 4.2);
+      ctx.beginPath();
+      ctx.moveTo(px + 9, py - 11.5 + bob);
+      ctx.lineTo(px + 18, py - 14 + bob + flutter);
+      ctx.lineTo(px + 16, py - 9 + bob + flutter);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(px - 4, py - 13 + bob, 8, 3);
+      ctx.restore();
       return;
     }
 
+    // כובעים ואקססוריז
     const hat = avatarOverride.hat;
     if (hat === "cap") {
       ctx.fillStyle = "#ef4444";
       ctx.beginPath();
-      ctx.arc(px, py - 10 + bob, 10, Math.PI, 0);
+      ctx.arc(px, py - 11 + bob, 10.8, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // מצחייה + סמל לבן
+      ctx.fillStyle = "#dc2626";
+      ctx.beginPath();
+      ctx.ellipse(px + 2, py - 11 + bob, 10.5, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "white";
+      ctx.beginPath();
+      ctx.arc(px, py - 15 + bob, 2.5, 0, Math.PI * 2);
       ctx.fill();
     } else if (hat === "glasses") {
       ctx.fillStyle = "#0f172a";
-      ctx.fillRect(px - 8, py - 9 + bob, 6, 4);
-      ctx.fillRect(px + 2, py - 9 + bob, 6, 4);
-      ctx.fillRect(px - 2, py - 8 + bob, 4, 2);
-    } else if (hat === "wizard") {
-      ctx.fillStyle = "#7c3aed";
       ctx.beginPath();
-      ctx.moveTo(px - 11, py - 13 + bob);
-      ctx.lineTo(px, py - 27 + bob);
-      ctx.lineTo(px + 11, py - 13 + bob);
+      ctx.roundRect(px - 9, py - 10 + bob, 7.5, 5.2, 1.8);
+      ctx.roundRect(px + 1.5, py - 10 + bob, 7.5, 5.2, 1.8);
+      ctx.fill();
+      ctx.fillRect(px - 1.5, py - 8.5 + bob, 3, 2);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(px - 7.5, py - 9 + bob);
+      ctx.lineTo(px - 4, py - 6 + bob);
+      ctx.moveTo(px + 3, py - 9 + bob);
+      ctx.lineTo(px + 6.5, py - 6 + bob);
+      ctx.stroke();
+    } else if (hat === "wizard") {
+      ctx.fillStyle = "#4c1d95";
+      ctx.beginPath();
+      ctx.ellipse(px, py - 14 + bob, 14.5, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#6d28d9";
+      ctx.beginPath();
+      ctx.moveTo(px - 10, py - 14.5 + bob);
+      ctx.lineTo(px + 2, py - 31 + bob);
+      ctx.lineTo(px + 10, py - 14.5 + bob);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      // כוכב זהוב
+      ctx.fillStyle = "#fde047";
+      ctx.beginPath();
+      ctx.arc(px - 1, py - 21 + bob, 2.2, 0, Math.PI * 2);
+      ctx.arc(px + 3.5, py - 17.5 + bob, 1.4, 0, Math.PI * 2);
+      ctx.fill();
     } else if (hat === "ears") {
+      ctx.fillStyle = "#fbcfe8";
+      ctx.beginPath();
+      ctx.ellipse(px - 6.5, py - 21 + bob, 3.8, 8.2, -0.18, 0, Math.PI * 2);
+      ctx.ellipse(px + 6.5, py - 21 + bob, 3.8, 8.2, 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = "#f472b6";
       ctx.beginPath();
-      ctx.ellipse(px - 6, py - 19 + bob, 3, 7, -0.2, 0, Math.PI * 2);
-      ctx.ellipse(px + 6, py - 19 + bob, 3, 7, 0.2, 0, Math.PI * 2);
+      ctx.ellipse(px - 6.5, py - 20.5 + bob, 1.9, 5, -0.18, 0, Math.PI * 2);
+      ctx.ellipse(px + 6.5, py - 20.5 + bob, 1.9, 5, 0.18, 0, Math.PI * 2);
       ctx.fill();
     } else if (hat === "crown") {
       ctx.fillStyle = "#facc15";
       ctx.beginPath();
-      ctx.moveTo(px - 8, py - 14 + bob);
-      ctx.lineTo(px - 8, py - 21 + bob);
-      ctx.lineTo(px - 3, py - 17 + bob);
-      ctx.lineTo(px, py - 23 + bob);
-      ctx.lineTo(px + 3, py - 17 + bob);
-      ctx.lineTo(px + 8, py - 21 + bob);
-      ctx.lineTo(px + 8, py - 14 + bob);
+      ctx.moveTo(px - 9, py - 15 + bob);
+      ctx.lineTo(px - 10, py - 24 + bob);
+      ctx.lineTo(px - 4, py - 19 + bob);
+      ctx.lineTo(px, py - 26 + bob);
+      ctx.lineTo(px + 4, py - 19 + bob);
+      ctx.lineTo(px + 10, py - 24 + bob);
+      ctx.lineTo(px + 9, py - 15 + bob);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#a855f7";
+      ctx.beginPath();
+      ctx.arc(px, py - 18.5 + bob, 2, 0, Math.PI * 2);
+      ctx.fill();
     }
+    ctx.restore();
+  }
+
+  function drawCreatureSprite(ctx, cr, now) {
+    const cx = cr.x;
+    const cy = cr.y + Math.sin(now / 320 + cx * 0.05) * 1.8;
+    const pulse = Math.sin(now / 300) * 2;
+
+    ctx.save();
+    // צל רך
+    ctx.fillStyle = "rgba(15, 23, 42, 0.3)";
+    ctx.beginPath();
+    ctx.ellipse(cr.x, cr.y + 17, cr.is_boss ? 19 : 13, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.6;
+
+    if (cr.is_boss) {
+      // הילת בוס אגדי
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.85)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 24 + pulse * 0.8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 1.8;
+
+      // כנפי דרקון
+      const flap = Math.sin(now / 180) * 5;
+      ctx.fillStyle = "#7e22ce";
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, cy - 2);
+      ctx.lineTo(cx - 28, cy - 16 + flap);
+      ctx.lineTo(cx - 22, cy + 4 + flap * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(cx + 10, cy - 2);
+      ctx.lineTo(cx + 28, cy - 16 + flap);
+      ctx.lineTo(cx + 22, cy + 4 + flap * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // קרניים זהובות
+      ctx.fillStyle = "#fde68a";
+      ctx.beginPath();
+      ctx.moveTo(cx - 8, cy - 15);
+      ctx.lineTo(cx - 14, cy - 27);
+      ctx.lineTo(cx - 3, cy - 17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(cx + 8, cy - 15);
+      ctx.lineTo(cx + 14, cy - 27);
+      ctx.lineTo(cx + 3, cy - 17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // גוף דרקון סגול
+      const dGrad = ctx.createRadialGradient(cx - 5, cy - 5, 3, cx, cy, 20);
+      dGrad.addColorStop(0, "#c084fc");
+      dGrad.addColorStop(1, "#6b21a8");
+      ctx.fillStyle = dGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // בטן בהירה
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 8, 9.5, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // כתר זהוב לבוס
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.moveTo(cx - 7, cy - 17);
+      ctx.lineTo(cx - 7, cy - 24);
+      ctx.lineTo(cx - 2, cy - 20);
+      ctx.lineTo(cx, cy - 26);
+      ctx.lineTo(cx + 2, cy - 20);
+      ctx.lineTo(cx + 7, cy - 24);
+      ctx.lineTo(cx + 7, cy - 17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (cr.element === "עשב") {
+      // עלים מסביב + נבט חמוד על הראש (עליף / גבעולון)
+      ctx.fillStyle = "#16a34a";
+      ctx.beginPath();
+      ctx.ellipse(cx - 13, cy + 2, 5.5, 9, 0.5, 0, Math.PI * 2);
+      ctx.ellipse(cx + 13, cy + 2, 5.5, 9, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const gGrad = ctx.createRadialGradient(cx - 4, cy - 5, 2, cx, cy, 16);
+      gGrad.addColorStop(0, "#86efac");
+      gGrad.addColorStop(1, "#15803d");
+      ctx.fillStyle = gGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy + 1, 14.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // נבט על הראש
+      ctx.strokeStyle = "#14532d";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 13);
+      ctx.lineTo(cx, cy - 20);
+      ctx.stroke();
+      ctx.fillStyle = "#4ade80";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(cx - 5, cy - 20, 5.5, 3, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(cx + 5, cy - 20, 5.5, 3, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (cr.element === "מים") {
+      // טיפת מים מבריקה עם סנפירים (מימו)
+      const wGrad = ctx.createRadialGradient(cx - 4, cy - 3, 2, cx, cy + 2, 16);
+      wGrad.addColorStop(0, "#bae6fd");
+      wGrad.addColorStop(1, "#0284c7");
+      ctx.fillStyle = wGrad;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 19);
+      ctx.bezierCurveTo(cx + 16, cy - 4, cx + 17, cy + 16, cx, cy + 15);
+      ctx.bezierCurveTo(cx - 17, cy + 16, cx - 16, cy - 4, cx, cy - 19);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // ברק מים
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.beginPath();
+      ctx.ellipse(cx - 5, cy - 6, 2.5, 5, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (cr.element === "אש") {
+      // שועל אש עם זנב להבה (להבון / שועלי)
+      const flick = Math.sin(now / 110) * 3;
+      ctx.fillStyle = "#f97316";
+      ctx.beginPath();
+      ctx.moveTo(cx + 10, cy + 6);
+      ctx.quadraticCurveTo(cx + 25, cy - 4 + flick, cx + 18, cy - 15 + flick);
+      ctx.quadraticCurveTo(cx + 12, cy - 6, cx + 9, cy + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fde047";
+      ctx.beginPath();
+      ctx.arc(cx + 17, cy - 6 + flick * 0.5, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // אוזני שועל מחודדות
+      ctx.fillStyle = "#ea580c";
+      ctx.beginPath();
+      ctx.moveTo(cx - 12, cy - 6);
+      ctx.lineTo(cx - 10, cy - 22);
+      ctx.lineTo(cx - 2, cy - 12);
+      ctx.closePath();
+      ctx.moveTo(cx + 12, cy - 6);
+      ctx.lineTo(cx + 10, cy - 22);
+      ctx.lineTo(cx + 2, cy - 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const fGrad = ctx.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, 15);
+      fGrad.addColorStop(0, "#fdba74");
+      fGrad.addColorStop(1, "#c2410c");
+      ctx.fillStyle = fGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy + 2, 13.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (cr.element === "ברק") {
+      // ברקיק: אוזני ברק זיגזג צהובות
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.moveTo(cx - 8, cy - 10);
+      ctx.lineTo(cx - 14, cy - 22);
+      ctx.lineTo(cx - 6, cy - 18);
+      ctx.lineTo(cx - 10, cy - 28);
+      ctx.lineTo(cx - 2, cy - 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(cx + 8, cy - 10);
+      ctx.lineTo(cx + 14, cy - 22);
+      ctx.lineTo(cx + 6, cy - 18);
+      ctx.lineTo(cx + 10, cy - 28);
+      ctx.lineTo(cx + 2, cy - 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const eGrad = ctx.createRadialGradient(cx - 3, cy - 4, 2, cx, cy, 15);
+      eGrad.addColorStop(0, "#fef08a");
+      eGrad.addColorStop(1, "#eab308");
+      ctx.fillStyle = eGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy + 2, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // לחיים אדומות חשמליות
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.arc(cx - 8, cy + 4, 2.8, 0, Math.PI * 2);
+      ctx.arc(cx + 8, cy + 4, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // גולם אבן עם גבישי ענבר זוהרים (סלעון)
+      ctx.fillStyle = "#f59e0b";
+      ctx.beginPath();
+      ctx.moveTo(cx - 12, cy - 8);
+      ctx.lineTo(cx - 18, cy - 19);
+      ctx.lineTo(cx - 6, cy - 13);
+      ctx.closePath();
+      ctx.moveTo(cx + 12, cy - 8);
+      ctx.lineTo(cx + 18, cy - 19);
+      ctx.lineTo(cx + 6, cy - 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const rGrad = ctx.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, 17);
+      rGrad.addColorStop(0, "#a8a29e");
+      rGrad.addColorStop(1, "#57534e");
+      ctx.fillStyle = rGrad;
+      ctx.beginPath();
+      ctx.roundRect(cx - 15, cy - 12, 30, 27, 7);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // עיניים גדולות ומבריקות לכל היצורים
+    const eyeY = cr.is_boss ? cy - 3 : cy - 1;
+    const eyeOff = cr.is_boss ? 6 : 5;
+    ctx.fillStyle = cr.element === "אדמה" ? "#fef08a" : "white";
+    ctx.beginPath();
+    ctx.arc(cx - eyeOff, eyeY, 3.6, 0, Math.PI * 2);
+    ctx.arc(cx + eyeOff, eyeY, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(cx - eyeOff, eyeY, 1.9, 0, Math.PI * 2);
+    ctx.arc(cx + eyeOff, eyeY, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.arc(cx - eyeOff - 0.8, eyeY - 0.8, 0.9, 0, Math.PI * 2);
+    ctx.arc(cx + eyeOff - 0.8, eyeY - 0.8, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // תווית לבבות מעל היצור
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    const badgeW = cr.is_boss ? 48 : 34;
+    ctx.beginPath();
+    ctx.roundRect(cx - badgeW / 2, cy - (cr.is_boss ? 39 : 30), badgeW, 15, 6);
+    ctx.fill();
+    ctx.fillStyle = cr.is_boss ? "#fde047" : "#fca5a5";
+    ctx.font = "bold 11px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText(cr.is_boss ? `👑♥${cr.current_hearts}` : `♥${cr.current_hearts}`, cx, cy - (cr.is_boss ? 28 : 19));
+    ctx.restore();
+  }
+
+  function drawHealingSanctuary(ctx, cx, cy, now) {
+    const pulse = Math.sin(now / 420);
+    ctx.save();
+
+    // הילת ריפוי רכה פועמת
+    const aura = ctx.createRadialGradient(cx, cy, 8, cx, cy, 32 + pulse * 4);
+    aura.addColorStop(0, "rgba(244, 114, 182, 0.55)");
+    aura.addColorStop(0.6, "rgba(56, 189, 248, 0.25)");
+    aura.addColorStop(1, "rgba(56, 189, 248, 0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 34 + pulse * 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // בריכת שיש עגולה
+    ctx.fillStyle = "#e2e8f0";
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // מים מרפאים בצבע טורקיז-ורוד
+    const wGrad = ctx.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, 16);
+    wGrad.addColorStop(0, "#fbcfe8");
+    wGrad.addColorStop(0.55, "#67e8f9");
+    wGrad.addColorStop(1, "#0ea5e9");
+    ctx.fillStyle = wGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 15.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // טבעת גלים נעה
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8 + ((now / 35) % 9), 0, Math.PI * 2);
+    ctx.stroke();
+
+    // לב זוהר במרכז המזרקה
+    ctx.fillStyle = "#e11d48";
+    ctx.font = "bold 18px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("💖", cx, cy + 6 + Math.sin(now / 300) * 1.5);
+
+    // עלי כותרת מרחפים מסביב למזרקה
+    for (let i = 0; i < 4; i++) {
+      const ang = now / 900 + i * (Math.PI / 2);
+      const px = cx + Math.cos(ang) * 23;
+      const py = cy + Math.sin(ang) * 23;
+      ctx.fillStyle = i % 2 === 0 ? "#f9a8d4" : "#fef08a";
+      ctx.beginPath();
+      ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // תווית קטנה
+    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+    ctx.beginPath();
+    ctx.roundRect(cx - 22, cy - 34, 44, 14, 5);
+    ctx.fill();
+    ctx.fillStyle = "#fbcfe8";
+    ctx.font = "bold 10px Arial";
+    ctx.fillText("ריפוי", cx, cy - 23);
+    ctx.restore();
+  }
+
+  function drawShopStall(ctx, cx, cy, now) {
+    const pulse = Math.sin(now / 380) * 2;
+    ctx.save();
+    ctx.strokeStyle = "rgba(250, 204, 21, 0.55)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 22 + pulse * 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // דוכן עץ
+    ctx.fillStyle = "#92400e";
+    ctx.strokeStyle = "#451a03";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(cx - 17, cy - 6, 34, 20, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // סוכך פסים סגול-זהב
+    ctx.fillStyle = "#7c3aed";
+    ctx.beginPath();
+    ctx.roundRect(cx - 19, cy - 17, 38, 13, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(cx - 11, cy - 16, 6, 11);
+    ctx.fillRect(cx + 5, cy - 16, 6, 11);
+
+    // שלט חנות
+    ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+    ctx.beginPath();
+    ctx.roundRect(cx - 22, cy - 34, 44, 14, 5);
+    ctx.fill();
+    ctx.fillStyle = "#fde047";
+    ctx.font = "bold 10px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("🏪 חנות", cx, cy - 23);
+    ctx.restore();
   }
 
   function renderMap(now = performance.now()) {
@@ -747,10 +1346,25 @@
 
     const rows = state.worldMap.length;
     const cols = state.worldMap[0].length;
+    const worldW = cols * TILE_SIZE;
+    const worldH = rows * TILE_SIZE;
+
+    // מצלמה חלקה שעוקבת אחרי השחקן ומצומדת לגבולות המפה
+    const camX = Math.max(0, Math.min(worldW - canvas.width, state.player.x - canvas.width / 2));
+    const camY = Math.max(0, Math.min(worldH - canvas.height, state.player.y - canvas.height / 2));
+
+    const startCol = Math.max(0, Math.floor(camX / TILE_SIZE) - 1);
+    const endCol = Math.min(cols - 1, Math.ceil((camX + canvas.width) / TILE_SIZE) + 1);
+    const startRow = Math.max(0, Math.floor(camY / TILE_SIZE) - 1);
+    const endRow = Math.min(rows - 1, Math.ceil((camY + canvas.height) / TILE_SIZE) + 1);
+
     const pulse = Math.sin(now / 350) * 2.5;
 
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
+    ctx.save();
+    ctx.translate(-camX, -camY);
+
+    for (let r = startRow; r <= endRow; r++) {
+      for (let c = startCol; c <= endCol; c++) {
         const t = state.worldMap[r][c];
         const x = c * TILE_SIZE;
         const y = r * TILE_SIZE;
@@ -759,9 +1373,13 @@
           ctx.fillStyle = (r + c) % 2 === 0 ? "#d9f99d" : "#ecfccb";
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
           if ((r * 7 + c * 13) % 11 === 0) {
-            ctx.fillStyle = "#bef264";
+            ctx.fillStyle = "#f472b6";
             ctx.beginPath();
-            ctx.arc(x + 12, y + 32, 3, 0, Math.PI * 2);
+            ctx.arc(x + 12, y + 32, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#fde047";
+            ctx.beginPath();
+            ctx.arc(x + 12, y + 32, 1.1, 0, Math.PI * 2);
             ctx.fill();
           }
         } else if (t === 1) {
@@ -772,30 +1390,31 @@
           ctx.ellipse(x + 22, y + 38, 13, 5, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = "#78350f";
-          ctx.fillRect(x + 18, y + 30, 8, 10);
-          ctx.fillStyle = "#365314";
+          ctx.fillRect(x + 18, y + 29, 8, 10);
+          ctx.fillStyle = "#166534";
           ctx.beginPath();
           ctx.arc(x + 22, y + 18, 16, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = "#4d7c0f";
+          ctx.fillStyle = "#22c55e";
           ctx.beginPath();
-          ctx.arc(x + 19, y + 15, 10, 0, Math.PI * 2);
+          ctx.arc(x + 18, y + 14, 9.5, 0, Math.PI * 2);
           ctx.fill();
         } else if (t === 2) {
           ctx.fillStyle = "#4ade80";
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          const sway = Math.sin(now / 520 + c * 0.7) * 2;
           ctx.strokeStyle = "#15803d";
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 2.2;
           [11, 22, 33].forEach((ox) => {
             ctx.beginPath();
             ctx.moveTo(x + ox, y + 38);
-            ctx.lineTo(x + ox + 3, y + 13);
+            ctx.lineTo(x + ox + sway, y + 13);
             ctx.stroke();
           });
           if ((r + c) % 3 === 0) {
             ctx.fillStyle = "#fde047";
             ctx.beginPath();
-            ctx.arc(x + 29, y + 26, 2.5, 0, Math.PI * 2);
+            ctx.arc(x + 29, y + 26, 2.2, 0, Math.PI * 2);
             ctx.fill();
           }
         } else if (t === 3) {
@@ -810,29 +1429,98 @@
           ctx.beginPath();
           ctx.arc(x + 30, y + 28 - waveOff, 6, 0, Math.PI);
           ctx.stroke();
+        } else if (t === 4) {
+          // חול חוף זהוב
+          ctx.fillStyle = (r + c) % 2 === 0 ? "#fde68a" : "#fef08a";
+          ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          if ((r * 5 + c * 3) % 9 === 0) {
+            ctx.fillStyle = "#f97316";
+            ctx.beginPath();
+            ctx.arc(x + 16, y + 24, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (t === 5) {
+          // חול מדברי כתום
+          ctx.fillStyle = (r + c) % 2 === 0 ? "#fdba74" : "#fed7aa";
+          ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          ctx.strokeStyle = "rgba(234, 88, 12, 0.25)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(x + 22, y + 22, 12, 0.2, 1.4);
+          ctx.stroke();
+        } else if (t === 6) {
+          // קקטוס במדבר
+          ctx.fillStyle = "#fdba74";
+          ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          ctx.fillStyle = "rgba(15, 23, 42, 0.22)";
+          ctx.beginPath();
+          ctx.ellipse(x + 22, y + 36, 10, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#15803d";
+          ctx.beginPath();
+          ctx.roundRect(x + 17, y + 10, 10, 26, 5);
+          ctx.roundRect(x + 9, y + 18, 9, 6, 3);
+          ctx.roundRect(x + 26, y + 15, 9, 6, 3);
+          ctx.fill();
+        } else if (t === 7) {
+          // עשב מדברי יבש (מוציא יצורי פרא של מדבר)
+          ctx.fillStyle = "#fbbf24";
+          ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          const sway = Math.sin(now / 480 + r) * 2;
+          ctx.strokeStyle = "#b45309";
+          ctx.lineWidth = 2;
+          [12, 22, 32].forEach((ox) => {
+            ctx.beginPath();
+            ctx.moveTo(x + ox, y + 36);
+            ctx.lineTo(x + ox + sway, y + 16);
+            ctx.stroke();
+          });
+        } else if (t === 8) {
+          // קרקע סלעית בהרי האבן
+          ctx.fillStyle = (r + c) % 2 === 0 ? "#cbd5e1" : "#94a3b8";
+          ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          if ((r * 3 + c * 7) % 8 === 0) {
+            ctx.fillStyle = "#64748b";
+            ctx.beginPath();
+            ctx.arc(x + 28, y + 16, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (t === 9) {
+          // סלע עם גביש ענבר זוהר
+          ctx.fillStyle = "#64748b";
+          ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          ctx.fillStyle = "#475569";
+          ctx.beginPath();
+          ctx.roundRect(x + 6, y + 10, 32, 26, 8);
+          ctx.fill();
+          ctx.fillStyle = "#f59e0b";
+          ctx.beginPath();
+          ctx.moveTo(x + 22, y + 6);
+          ctx.lineTo(x + 30, y + 19);
+          ctx.lineTo(x + 22, y + 26);
+          ctx.lineTo(x + 14, y + 19);
+          ctx.closePath();
+          ctx.fill();
+        } else if (t === 10) {
+          // שביל אבן כפרי
+          ctx.fillStyle = "#fef3c7";
+          ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          ctx.fillStyle = "#d6d3d1";
+          ctx.beginPath();
+          ctx.roundRect(x + 4, y + 6, 16, 13, 4);
+          ctx.roundRect(x + 24, y + 12, 16, 14, 4);
+          ctx.roundRect(x + 8, y + 25, 18, 13, 4);
+          ctx.fill();
         }
       }
     }
 
-    // תחנות (חנות + ריפוי) עם הילה
+    // תחנות (חנות ומזרקה מפוארת לריפוי)
     state.stations.forEach((st) => {
       const cx = st.col * TILE_SIZE + TILE_SIZE / 2;
       const cy = st.row * TILE_SIZE + TILE_SIZE / 2;
-      ctx.strokeStyle = st.kind === "shop" ? "rgba(250, 204, 21, 0.55)" : "rgba(244, 63, 94, 0.55)";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 20 + pulse * 0.6, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = st.kind === "shop" ? "#7c3aed" : "#e11d48";
-      ctx.fillRect(cx - 16, cy - 14, 32, 28);
-      ctx.strokeStyle = "#facc15";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(cx - 16, cy - 14, 32, 28);
-      ctx.fillStyle = "white";
-      ctx.font = "bold 11px Arial";
-      ctx.textAlign = "center";
-      ctx.fillText(st.kind === "shop" ? "חנות" : "ריפוי", cx, cy + 4);
+      if (st.kind === "heal") drawHealingSanctuary(ctx, cx, cy, now);
+      else drawShopStall(ctx, cx, cy, now);
     });
 
     // תיבות תרגול
@@ -846,65 +1534,24 @@
         ctx.fill();
       }
       ctx.fillStyle = ch.opened ? "#94a3b8" : "#d97706";
-      ctx.fillRect(cx - 14, cy - 10, 28, 22);
+      ctx.beginPath();
+      ctx.roundRect(cx - 14, cy - 10, 28, 22, 4);
+      ctx.fill();
       ctx.fillStyle = ch.opened ? "#cbd5e1" : "#f59e0b";
-      ctx.fillRect(cx - 16, cy - 14, 32, 8);
+      ctx.beginPath();
+      ctx.roundRect(cx - 16, cy - 15, 32, 9, 3);
+      ctx.fill();
       ctx.fillStyle = "white";
       ctx.font = "bold 11px Arial";
       ctx.textAlign = "center";
       ctx.fillText(`×${ch.column}`, cx, cy + 7);
     });
 
-    // יצורים מפורטים
+    // יצורים מאוירים
     state.creatures.forEach((cr) => {
       if (cr.defeated) return;
       if (cr.is_boss && !state.bossUnlocked) return;
-
-      const cx = cr.x;
-      const cy = cr.y;
-
-      ctx.fillStyle = "rgba(15, 23, 42, 0.3)";
-      ctx.beginPath();
-      ctx.ellipse(cx, cy + 16, 13, 5, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (cr.is_boss) {
-        ctx.strokeStyle = "#facc15";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(cx, cy + 2, 20 + pulse * 0.7, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // אוזניים / קרניים לפי אלמנט
-      ctx.fillStyle = cr.color;
-      ctx.beginPath();
-      ctx.arc(cx - 12, cy - 10, 6, 0, Math.PI * 2);
-      ctx.arc(cx + 12, cy - 10, 6, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(cx, cy + 2, 15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      ctx.fillStyle = "white";
-      ctx.beginPath();
-      ctx.arc(cx - 5, cy - 1, 3.2, 0, Math.PI * 2);
-      ctx.arc(cx + 5, cy - 1, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#0f172a";
-      ctx.beginPath();
-      ctx.arc(cx - 5, cy - 1, 1.5, 0, Math.PI * 2);
-      ctx.arc(cx + 5, cy - 1, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = cr.is_boss ? "#7e22ce" : "#dc2626";
-      ctx.font = "bold 11px Arial";
-      ctx.textAlign = "center";
-      ctx.fillText(cr.is_boss ? `👑♥${cr.current_hearts}` : `♥${cr.current_hearts}`, cx, cy - 17);
+      drawCreatureSprite(ctx, cr, now);
     });
 
     // דמות השחקן
@@ -923,6 +1570,8 @@
       ctx.fillText(ft.text, ft.x, ft.y);
       ctx.restore();
     });
+
+    ctx.restore();
   }
 
   async function checkTileInteraction(r, c, tileKey) {
@@ -1322,8 +1971,8 @@
       if (state.player.hearts <= 0) {
         cr.current_hearts = cr.max_hearts;
         state.player.hearts = MAX_PLAYER_HEARTS;
-        state.player.x = 1 * TILE_SIZE + TILE_SIZE / 2;
-        state.player.y = 1 * TILE_SIZE + TILE_SIZE / 2;
+        state.player.x = (state.playerStart ? state.playerStart.col : 13) * TILE_SIZE + TILE_SIZE / 2;
+        state.player.y = (state.playerStart ? state.playerStart.row : 9) * TILE_SIZE + TILE_SIZE / 2;
         $("battle-modal").classList.add("hidden");
         state.mode = "MAP";
         $("status-banner").textContent = "נגמרו לך לבבות ההגנה! חזרת לנקודת ההתחלה עם 3 לבבות מלאים.";

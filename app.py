@@ -10,7 +10,7 @@ from functools import wraps
 from flask import Flask, jsonify, render_template, request, session
 
 import database as db
-from map_data import INITIAL_CHESTS, INITIAL_CREATURES, SPECIAL_STATIONS, WORLD_MAP
+from map_data import INITIAL_CHESTS, INITIAL_CREATURES, PLAYER_START, SPECIAL_STATIONS, WORLD_MAP
 from math_engine import (
     generate_column_streak_questions,
     generate_reward_cards,
@@ -153,6 +153,7 @@ def api_game_start():
     starter_cards = generate_starter_cards(6)
     return jsonify({
         "world_map": WORLD_MAP,
+        "player_start": PLAYER_START,
         "creatures": INITIAL_CREATURES,
         "chests": INITIAL_CHESTS,
         "stations": SPECIAL_STATIONS,

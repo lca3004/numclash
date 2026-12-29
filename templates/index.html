@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>MathMon — הרפתקת לוח הכפל והקלפים</title>
-  <link rel="stylesheet" href="/static/style.css?v=7" />
+  <link rel="stylesheet" href="/static/style.css?v=9" />
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
@@ -73,6 +73,7 @@
 
       <div class="top-actions">
         <button id="mute-btn" class="btn btn-secondary btn-sm" title="השתק/הפעל צליל">🔊</button>
+        <button id="fullscreen-btn" class="btn btn-secondary btn-sm" title="מסך מלא לרוחב">⛶</button>
         <button id="wardrobe-btn" class="btn btn-primary btn-sm">👕 דמות</button>
         <button id="achievements-btn" class="btn btn-info btn-sm">🎖️ הישגים</button>
         <button id="leaderboard-btn" class="btn btn-success btn-sm">🏆 שיאים</button>
@@ -99,15 +100,7 @@
           <div id="hand-preview" class="hand-grid"></div>
         </div>
 
-        <div class="panel-block joystick-block">
-          <h3>🕹️ תנועה</h3>
-          <div class="joystick-wrap" dir="ltr">
-            <div id="joystick-base" class="joystick-base">
-              <div class="joystick-ring"></div>
-              <div id="joystick-knob" class="joystick-knob"></div>
-            </div>
-          </div>
-        </div>
+
 
         <div class="panel-block legend-block">
           <p>📦 תיבה = 3 קלפים + 🪙 | 🏪 חנות | 🏥 ריפוי</p>
@@ -115,6 +108,21 @@
         </div>
       </aside>
     </main>
+
+    <!-- ג'ויסטיק מרחף דינמי (מופיע איפה שמניחים את האצבע) -->
+    <div id="floating-joystick" class="floating-joystick hidden" dir="ltr">
+      <div class="joystick-ring"></div>
+      <div id="joystick-knob" class="joystick-knob"></div>
+    </div>
+
+    <!-- הנחיה לסיבוב המסך לרוחב במובייל -->
+    <div id="rotate-overlay" class="rotate-overlay">
+      <div class="rotate-card">
+        <div class="rotate-phone-icon">📱</div>
+        <h2>🔄 סובב לרוחב</h2>
+        <button id="rotate-fs-btn" class="btn btn-primary btn-sm">⛶ מסך מלא</button>
+      </div>
+    </div>
   </section>
 
   <!-- מודאל אתגר תיבת כפל -->
@@ -356,6 +364,6 @@
     </div>
   </div>
 
-  <script src="/static/game.js?v=7"></script>
+  <script src="/static/game.js?v=9"></script>
 </body>
 </html>
